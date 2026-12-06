@@ -773,7 +773,8 @@
     prevRot = rot;
 
     // motion blur like a film camera's 180° shutter at 24fps (1/48s of motion); slow drifts stay sharp
-    blurSm = lerp(blurSm, reduce ? 0 : Math.min(0.14, Math.max(0, omega - 0.35) / 48), ease(0.35));
+    // capped low: a strong smear wipes out the pictures and sprocket holes and reads as a glitch
+    blurSm = lerp(blurSm, reduce ? 0 : Math.min(0.035, Math.max(0, omega - 0.8) / 64), ease(0.35));
     if (blurSm < 1e-5) blurSm = 0;
     if (blurSm !== blurFrame.value * ARC) dirty = true;
     blurFrame.value = blurSm / ARC;
