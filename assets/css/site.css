@@ -207,7 +207,7 @@ button { font: inherit; color: inherit; }
 .menu-open .site-nav { color: #fff; background-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .menu-open .site-nav .nav-cta { background: #fff; color: var(--ink); }
 
-.hero-copy { text-align: center; padding-top: clamp(20px, 4vh, 48px); }
+.hero-copy { text-align: center; padding-top: clamp(0px, 1vh, 12px); margin-top: clamp(-28px, -2.5vh, -8px); }
 .hero-eyebrow {
   margin: 0 0 14px;
   font-size: 11px;

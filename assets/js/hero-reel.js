@@ -659,6 +659,7 @@
     }
   }
 
+  let lastFloat = 0, lastFloatY = 0;
   function frame(nowMs) {
     raf = requestAnimationFrame(frame);
     const tickGap = lastTick ? nowMs - lastTick : 0;
@@ -710,10 +711,17 @@
     const rx = lerp(tilt.rotation.x, TILT.x, ease(0.045));
     tilt.rotation.x = Math.abs(rx - TILT.x) < 1e-5 ? TILT.x : rx;
 
+    // levitation: a slow float and sway. Stepped ~30 times a second so a resting reel stays cheap to draw.
+    if (!reduce && nowMs - lastFloat >= 33) {
+      lastFloat = nowMs;
+      tilt.position.y = TILT.y + Math.sin(t * 1.15) * 0.07;
+      tilt.rotation.z = TILT.z + Math.sin(t * 0.7 + 1) * 0.014;
+    }
+
     // has the reel itself moved since the last render?
     const rotNow = spin.rotation.y;
-    const reelMoved = rotNow !== lastRot || tilt.scale.x !== lastScale || tilt.rotation.x !== lastTiltX;
-    if (reelMoved) { dirty = true; lastRot = rotNow; lastScale = tilt.scale.x; lastTiltX = tilt.rotation.x; }
+    const reelMoved = rotNow !== lastRot || tilt.scale.x !== lastScale || tilt.rotation.x !== lastTiltX || tilt.position.y !== lastFloatY;
+    if (reelMoved) { dirty = true; lastRot = rotNow; lastScale = tilt.scale.x; lastTiltX = tilt.rotation.x; lastFloatY = tilt.position.y; }
 
     // hover (only re-checked when the pointer or the reel moved)
     if (!pointerIn || dragging || lbOpen) hovered = -1;
