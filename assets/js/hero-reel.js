@@ -135,9 +135,9 @@
     showFallback();
     return;
   }
-  // Render resolution: at most 1.5x (indistinguishable from 2x on a moving reel at a fraction of the work).
-  // If the computer still can't keep up, the loop below steps it down further (see "Adaptive quality").
-  let dpr = Math.min(devicePixelRatio || 1, 1.5);
+  // Render resolution: full sharpness up to 2x on Retina/phone screens.
+  // If the device can't keep up, the loop below steps it down (see "Adaptive quality").
+  let dpr = Math.min(devicePixelRatio || 1, 2);
   renderer.setPixelRatio(dpr);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.setClearColor(0x000000, 0);
@@ -239,12 +239,16 @@
   spin.add(band);
 
   /* Film grain: three pre-baked layers cycled while a frame plays (cheap to draw, no blend modes). */
-  const FW = 640, FH = Math.round(640 * H_FRAME / (R * ARC));
+  const FW = 640, FH = Math.round(640 * H_FRAME / (R * ARC));   // logical frame size (layout units)
+  // Texture detail: draw the frames at 1.6x on big or dense screens so the front frame isn't upscaled
+  // (soft/pixelated); stay at 1x on small, low-power devices.
+  const Q = (Math.min(innerWidth, 1800) * Math.min(devicePixelRatio || 1, 2) > 1400 && (navigator.hardwareConcurrency || 4) >= 4) ? 1.6 : 1;
+  const TW = Math.round(FW * Q), TH = Math.round(FH * Q);
   const grains = [0, 1, 2].map(() => {
     const c = document.createElement('canvas');
-    c.width = FW; c.height = FH;
+    c.width = TW; c.height = TH;
     const g = c.getContext('2d');
-    const d = g.createImageData(FW, FH);
+    const d = g.createImageData(TW, TH);
     for (let k = 0; k < d.data.length; k += 4) {
       const v = Math.random() < 0.5 ? 0 : 255;
       d.data[k] = d.data[k + 1] = d.data[k + 2] = v;
@@ -257,7 +261,8 @@
   /* One frame per project. Front faces show the picture; back faces show it mirrored and dim, like light through film. */
   const frames = P.map((p, i) => {
     const c = document.createElement('canvas');
-    c.width = FW; c.height = FH;
+    c.width = TW; c.height = TH;
+    c.getContext('2d').setTransform(Q, 0, 0, Q, 0, 0);
     const tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding;
     tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
@@ -281,8 +286,11 @@
     if (thumbs.length) {
       const im = new Image();
       im.crossOrigin = 'anonymous';
+      im.decoding = 'async';
       im.addEventListener('load', () => { if (im.naturalWidth > 120) { f.img = im; bake(f); draw(f, performance.now() / 1000); } });
-      window.loadThumb(im, thumbs);
+      const nearFront = i < 3 || i > P.length - 3;
+      if (nearFront) window.loadThumb(im, thumbs);
+      else { if ('fetchPriority' in im) im.fetchPriority = 'low'; setTimeout(() => window.loadThumb(im, thumbs), 900 + i * 60); }
     }
     return f;
   });
@@ -312,23 +320,29 @@
     const W = FW, H = FH;
     f.bg = f.bg || document.createElement('canvas');
     f.fg = f.fg || document.createElement('canvas');
-    f.bg.width = f.fg.width = W;
-    f.bg.height = f.fg.height = H;
+    f.bg.width = f.fg.width = TW;
+    f.bg.height = f.fg.height = TH;
     const b = f.bg.getContext('2d');
+    b.setTransform(Q, 0, 0, Q, 0, 0);
     if (f.img && p.vertical) {
       // Shorts: blurred fill behind, the 9:16 picture (centre of the thumbnail) standing in the middle
       const iw = f.img.width, ih = f.img.height, s = Math.max(W / iw, H / ih);
-      b.filter = 'blur(18px) brightness(.55)';
+      b.filter = `blur(${Math.round(18 * Q)}px) brightness(.55)`;
       b.drawImage(f.img, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
       b.filter = 'none';
-      const cw = ih * 9 / 16, ph = H * 0.84, pw = ph * 9 / 16;
+      // portrait thumbnails (the Short's own frame) are used whole; landscape ones are cropped to the centre
+      const portrait = ih > iw;
+      const cw = portrait ? iw : ih * 9 / 16, ch = portrait ? Math.min(ih, iw * 16 / 9) : ih;
+      const ph = H * 0.84, pw = ph * 9 / 16;
       b.save();
       b.beginPath(); b.roundRect((W - pw) / 2, (H - ph) / 2, pw, ph, 14); b.clip();
-      b.drawImage(f.img, (iw - cw) / 2, 0, cw, ih, (W - pw) / 2, (H - ph) / 2, pw, ph);
+      b.imageSmoothingQuality = 'high';
+      b.drawImage(f.img, (iw - cw) / 2, (ih - ch) / 2, cw, ch, (W - pw) / 2, (H - ph) / 2, pw, ph);
       b.restore();
       b.fillStyle = 'rgba(0,0,0,.18)';
       b.fillRect(0, 0, W, H);
     } else if (f.img) {
+      b.imageSmoothingQuality = 'high';
       const s = Math.max(W / f.img.width, H / f.img.height);
       const w = f.img.width * s, h = f.img.height * s;
       b.drawImage(f.img, (W - w) / 2, (H - h) / 2, w, h);
@@ -342,6 +356,7 @@
       b.fillRect(0, 0, W, H);
     }
     const g = f.fg.getContext('2d');
+    g.setTransform(Q, 0, 0, Q, 0, 0);
     g.clearRect(0, 0, W, H);
     // vignette for legibility
     const vg = g.createLinearGradient(0, H * 0.35, 0, H);
@@ -384,7 +399,7 @@
     if (!f.bg) bake(f);
     const { g, i } = f;
     const W = FW, H = FH, ph = f.play;
-    g.drawImage(f.bg, 0, 0);
+    g.drawImage(f.bg, 0, 0, W, H);
     if (!f.img) {
       const lx = W * (0.3 + 0.4 * (0.5 + 0.5 * Math.sin(t * 0.7 + i * 1.7)));
       const ly = H * (0.45 + 0.2 * Math.cos(t * 0.5 + i));
@@ -395,9 +410,9 @@
       g.fillRect(0, 0, W, H);
     }
     g.globalAlpha = 0.55 + 0.45 * ph;
-    g.drawImage(grains[ph > 0.02 ? (grainTick++ % 3) : 0], 0, 0);
+    g.drawImage(grains[ph > 0.02 ? (grainTick++ % 3) : 0], 0, 0, W, H);
     g.globalAlpha = 1;
-    g.drawImage(f.fg, 0, 0);
+    g.drawImage(f.fg, 0, 0, W, H);
     if (ph > 0.01) {
       const prog = (t * 0.07 + i * 0.137) % 1;
       g.fillStyle = `rgba(255,255,255,${0.18 * ph})`;
@@ -627,12 +642,12 @@
   canvas.addEventListener('pointermove', () => { mouseMoved = true; }, { passive: true });
   addEventListener('scroll', () => { mouseMoved = true; }, { passive: true });   // the page moved under a still pointer
   // Adaptive quality: if rendering keeps running slow (under ~38fps), lower the resolution a step at a time.
-  const DPR_STEPS = [1.5, 1.25, 1, 0.85, 0.75];
-  let slowSum = 0, slowN = 0, prevRenderAt = 0, startedAt = performance.now();
-  function checkSpeed(nowMs) {
-    const gap = prevRenderAt ? nowMs - prevRenderAt : 0;
-    prevRenderAt = nowMs;
-    if (!gap || gap > 250 || nowMs - startedAt < 1500) return;   // ignore start-up and tab-switch pauses
+  const DPR_STEPS = [2, 1.75, 1.5, 1.25, 1, 0.85, 0.75];
+  let slowSum = 0, slowN = 0, startedAt = performance.now(), lastTick = 0, renderedLastTick = false;
+  // gap = time since the previous animation tick; only counted when that tick also rendered, because the
+  // reel renders on demand and a pause between renders is idle time, not slowness.
+  function checkSpeed(nowMs, gap) {
+    if (!gap || gap > 250 || nowMs - startedAt < 3000) return;   // ignore start-up and tab-switch pauses
     slowSum += gap; slowN++;
     if (slowN < 40) return;
     const avg = slowSum / slowN;
@@ -646,6 +661,8 @@
 
   function frame(nowMs) {
     raf = requestAnimationFrame(frame);
+    const tickGap = lastTick ? nowMs - lastTick : 0;
+    lastTick = nowMs;
     const t = nowMs / 1000;
     // Time-based easing so motion feels the same on 60Hz and 120Hz screens.
     const dt = lastT ? Math.min(0.05, (nowMs - lastT) / 1000) : 1 / 60;
@@ -761,8 +778,9 @@
     if (dirty) {
       dirty = false;
       renderer.render(scene, camera);
-      checkSpeed(nowMs);
-    } else prevRenderAt = 0;   // idle frames don't count toward the speed check
+      if (renderedLastTick) checkSpeed(nowMs, tickGap);
+      renderedLastTick = true;
+    } else renderedLastTick = false;   // idle ticks don't count toward the speed check
   }
 
   // Give up on the 3D reel for good and switch to the light version.

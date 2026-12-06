@@ -33,7 +33,8 @@ window.projectMeta = (p, parts = ['client', 'kind', 'stat', 'year', 'length']) =
 // Thumbnails, best first: your own poster if set, else YouTube's HD frame (1280×720), falling back to
 // smaller sizes for videos that don't have one. YouTube's "missing" image is a tiny 120×90 grey frame.
 window.thumbSources = p => p.poster ? [p.poster]
-  : p.youtube ? ['maxresdefault', 'sddefault', 'hqdefault'].map(n => `https://i.ytimg.com/vi/${encodeURIComponent(p.youtube)}/${n}.jpg`)
+  : p.youtube ? (p.vertical ? ['oardefault', 'maxresdefault', 'sddefault', 'hqdefault'] : ['maxresdefault', 'sddefault', 'hqdefault'])
+      .map(n => `https://i.ytimg.com/vi/${encodeURIComponent(p.youtube)}/${n}.jpg`)
   : [];
 // Load the first source that works into `img`; calls onFail() if none do.
 window.loadThumb = (img, sources, onFail) => {
