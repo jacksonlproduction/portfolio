@@ -512,10 +512,10 @@
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     const half = Math.tan((camera.fov * Math.PI) / 360);
-    const want = R * (camera.aspect < 1 ? 0.5 : 1.02);
+    const want = R * (camera.aspect < 1 ? 0.5 : 1.08);   // desktop: a touch smaller so it clears the labels below
     const dist = Math.max(8.6, want / (half * camera.aspect) + R);
     camera.position.set(0, 0.7, dist);
-    camera.lookAt(0, -0.05, 0);
+    camera.lookAt(0, camera.aspect < 1 ? -0.05 : -0.22, 0);   // desktop: sit the reel a little higher, leaving room above the labels
     camera.updateProjectionMatrix();
     scene.fog.near = dist - R * 0.3;
     scene.fog.far = dist + R * 1.7;
