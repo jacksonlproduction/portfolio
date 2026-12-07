@@ -1007,3 +1007,17 @@ section[id] { scroll-margin-top: 64px; }
   /* press-and-hold previews: no iOS callout or text selection under the finger */
   .card-media { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
+
+/* ═════════ Phones & tablets: same look, lighter work ═════════
+   Blur filters are costly to redraw on phone GPUs, so reveals and the scroll-out just fade and slide;
+   the full-screen grain is invisible at phone size anyway; the reel's float is a CSS move, not a 3D redraw. */
+@keyframes reel-float { 0%, 100% { translate: 0 5px; rotate: -.35deg; } 50% { translate: 0 -5px; rotate: .35deg; } }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-reel.reel-float { animation: reel-float 5.5s ease-in-out infinite; }
+}
+@media (hover: none), (pointer: coarse) {
+  .js .rv { filter: none; transition: opacity .9s var(--ease-out) var(--rd, 0s), transform .9s var(--ease-out) var(--rd, 0s); }
+  .hero-copy { filter: none; }
+  .reveal { filter: none !important; }
+  body::after { display: none; }
+}

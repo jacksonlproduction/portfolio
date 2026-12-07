@@ -660,6 +660,12 @@
   }
 
   let lastFloat = 0, lastFloatY = 0;
+  // Phones/tablets: the same float done by CSS on the canvas, so the GPU doesn't redraw the reel 30x a second.
+  const cssFloat = !canHoverClip;
+  if (cssFloat) canvas.classList.add('reel-float');
+  const footageStep = cssFloat ? 1 / 12 : 1 / 24;
+  let lastPageScroll = 0;
+  addEventListener('scroll', () => { lastPageScroll = performance.now(); }, { passive: true });
   function frame(nowMs) {
     raf = requestAnimationFrame(frame);
     const tickGap = lastTick ? nowMs - lastTick : 0;
@@ -687,7 +693,7 @@
     }
     // autoplay: advance one frame every few seconds when nobody is touching it
     if (!reduce && !dragging && !wheeling && !lbOpen && hovered < 0 && vel === 0 &&
-        Math.abs(target - angle) < 0.003 && nowMs - lastInteract > 4200) {
+        Math.abs(target - angle) < 0.003 && nowMs - lastInteract > 4200 && nowMs - lastPageScroll > 1200) {   // not mid-scroll
       target -= STEP;
       lastInteract = nowMs;
     }
@@ -712,7 +718,7 @@
     tilt.rotation.x = Math.abs(rx - TILT.x) < 1e-5 ? TILT.x : rx;
 
     // levitation: a slow float and sway. Stepped ~30 times a second so a resting reel stays cheap to draw.
-    if (!reduce && nowMs - lastFloat >= 33) {
+    if (!reduce && !cssFloat && nowMs - lastFloat >= 33) {
       lastFloat = nowMs;
       tilt.position.y = TILT.y + Math.sin(t * 1.15) * 0.07;
       tilt.rotation.z = TILT.z + Math.sin(t * 0.7 + 1) * 0.014;
@@ -763,7 +769,8 @@
       const wantPlay = isHover || (hovered < 0 && settled && f.i === fi) ? 1 : 0;
       f.play = lerp(f.play, wantPlay, ease(0.08));
       // the "footage" on a frame updates at 24fps, like film, while the reel itself moves at full frame rate
-      if (f.play > 0.01 && t - f.lastDraw >= 1 / 24) draw(f, t);
+      // phones: 12fps, and paused while the page is scrolling so scrolling stays smooth
+      if (f.play > 0.01 && t - f.lastDraw >= footageStep && nowMs - lastPageScroll > 220) draw(f, t);
       else if (f.play <= 0.01 && f.play > 0.0005) { f.play = 0; draw(f, t); }
     }
 
