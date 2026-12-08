@@ -97,7 +97,41 @@
       const ring = new T.Mesh(new T.TorusGeometry(0.036 - i * 0.004, 0.0012, 6, 48), metal);
       ring.rotation.x = Math.PI / 2; ring.position.y = -0.0088 + i * 0.0004; tri.add(ring);
     }
-    parent.add(tri);
+    if (!stage.dataset.cage) parent.add(tri);   // with the cage on, its base plate covers the socket
+  }
+
+  // SmallRig 4515 cage (generated with Higgsfield from SmallRig's product photos). The generated mesh
+  // comes out facing backwards and in arbitrary proportions, so turn it round and stretch it to the
+  // real cage's 137 x 92.5 x 49.5 mm, in the body's units, wrapped around this body.
+  // The generated cage bakes in lumpy normals and garbled pseudo-text into its maps.
+  // Throw the maps away and give it one clean anodised-black finish (the real 4515 is
+  // all black), and rebuild smooth vertex normals so the faces read as machined metal.
+  function cleanCage(T, mesh) {
+    const geo = mesh.geometry;
+    geo.deleteAttribute('normal');
+    geo.computeVertexNormals();
+    mesh.material = new T.MeshPhysicalMaterial({
+      color: 0x0d0d0f, metalness: 0.35, roughness: 0.42,
+      clearcoat: 0.3, clearcoatRoughness: 0.32, envMapIntensity: 1.0,
+      side: mesh.material.side,
+    });
+  }
+
+  function fitCage(T, model, parent) {
+    model.rotation.y = Math.PI;
+    const wrap = new T.Group(); wrap.add(model);
+    let b = new T.Box3().setFromObject(wrap);
+    model.position.sub(b.getCenter(new T.Vector3()));
+    const size = b.getSize(new T.Vector3());
+    const W = 1.93, H = 1.27, D = 0.6;          // 137 x 92.5 x 49.5 mm at this body's scale
+    wrap.scale.set(W / size.x, H / size.y, D / size.z);
+    wrap.position.set(0, -0.6 + H / 2, 0.02);   // base plate just under the body, a touch forward for the grip
+    model.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true;
+      cleanCage(T, o);
+    });
+    parent.add(wrap);
   }
   let kickRender = () => {};
 
@@ -141,7 +175,7 @@
     loader.setMeshoptDecoder(K.MeshoptDecoder);
     const get = url => new Promise((ok, fail) => loader.load(url, g => ok(g.scene), undefined, fail));
 
-    get(stage.dataset.body).then(body => {
+    Promise.all([get(stage.dataset.body), stage.dataset.cage ? get(stage.dataset.cage).catch(() => null) : null]).then(([body, cageModel]) => {
       M = JSON.parse(stage.dataset.fit);
       // body: centred on its own box, front (mount side) facing +z
       const b = new T.Box3().setFromObject(body);
@@ -153,6 +187,7 @@
       });
       inner.add(body);
       dress(T, inner, renderer);
+      if (cageModel) fitCage(T, cageModel, inner);
       // lens: built in code (lens-model.js), axis along y with the mount face at y = 0.
       // Tip it forward so its axis runs along +z, mount end against the body.
       const lens = window.buildSigmaLens(T, M.lensLength);
@@ -187,7 +222,7 @@
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       const vf = camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
-      baseDist = radius * (camera.aspect < 1 ? 1.04 : 0.86) / Math.sin(Math.min(vf, hf));   // tall screens: the long lens points sideways, so leave more room
+      baseDist = radius * (camera.aspect < 1 ? 1.22 : 1.06) / Math.sin(Math.min(vf, hf));   // tall screens: the long lens points sideways, so leave more room
       camDist = 0;
       camera.updateProjectionMatrix();
       render(true);
