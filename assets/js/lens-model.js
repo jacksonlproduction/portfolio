@@ -98,20 +98,21 @@ window.buildSigmaLens = (T, length = 2.27) => {
   const pos = lathe.attributes.position, uv = lathe.attributes.uv;
   for (let i = 0; i < pos.count; i++) uv.setY(i, 1 - (BOT - pos.getY(i) / k - TOP) / LPX);
   map.flipY = bumpMap.flipY = roughnessMap.flipY = true;
-  const barrelMat = new T.MeshStandardMaterial({ map, bumpMap, bumpScale: 0.004, roughnessMap, roughness: 1, metalness: 0.35 });
+  // satin anodised finish: a soft clearcoat picks up long highlights from the studio lights
+  const barrelMat = new T.MeshPhysicalMaterial({ map, bumpMap, bumpScale: 0.004, roughnessMap, roughness: 0.9, metalness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.32 });
   const lens = new T.Group();
   lens.add(new T.Mesh(lathe, barrelMat));
 
   // front: black inner rings, then the glass
   const frontY = H(TOP);
-  const ringMat = new T.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 0.6, metalness: 0.2, side: T.DoubleSide });
+  const ringMat = new T.MeshStandardMaterial({ color: 0x080808, roughness: 0.85, metalness: 0, envMapIntensity: 0.35, side: T.DoubleSide });
   const inner = new T.LatheGeometry([
     new T.Vector2(343 * k, frontY), new T.Vector2(330 * k, frontY - 4 * k), new T.Vector2(318 * k, frontY - 40 * k),
     new T.Vector2(300 * k, frontY - 56 * k), new T.Vector2(292 * k, frontY - 72 * k),
   ], 128);
   lens.add(new T.Mesh(inner, ringMat));
   const glassMat = new T.MeshPhysicalMaterial({
-    color: 0x05070a, roughness: 0.04, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03,
+    color: 0x020305, roughness: 0.03, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03,
     iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [250, 600], envMapIntensity: 1.4,
   });
   // front element: a shallow dome sitting inside the barrel, not bulging past the filter ring
@@ -122,7 +123,7 @@ window.buildSigmaLens = (T, length = 2.27) => {
   lens.add(glass);
 
   // rear: chrome L-mount ring and the rear element
-  const chrome = new T.MeshStandardMaterial({ color: 0xb9b9b9, metalness: 1, roughness: 0.32 });
+  const chrome = new T.MeshStandardMaterial({ color: 0xc8c8c8, metalness: 1, roughness: 0.16 });
   const mount = new T.LatheGeometry([
     new T.Vector2(200 * k, H(1436)), new T.Vector2(232 * k, H(1436)), new T.Vector2(232 * k, H(1475)), new T.Vector2(200 * k, H(1475)),
   ], 128);
