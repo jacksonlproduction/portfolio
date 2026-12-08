@@ -140,9 +140,9 @@
     const clamp = x => Math.max(0, Math.min(1, x));
     const TAU = Math.PI * 2;
     let px = 0, py = 0, tx = 0, ty = 0, last = '', raf = 0, clicked = false;
-    // drag spin: yaw is free, pitch is limited; a flick keeps coasting, and after a few idle seconds
-    // it drifts back to the hero angle
-    let spinY = 0, spinX = 0, velY = 0, velX = 0, dragging = false, lastX = 0, lastY = 0, lastT = 0, idleAt = 0;
+    // drag spin, like a turntable: sideways turns it all the way round, up/down tips it (limited so
+    // it never flips over). A flick coasts briefly; it then stays where you left it.
+    let spinY = 0, spinX = 0, velY = 0, velX = 0, dragging = false, spun = false, lastX = 0, lastY = 0, lastT = 0;
     function progress() {
       const r = stage.getBoundingClientRect(), vh = innerHeight;
       return clamp((vh - r.top) / (vh * 0.55 + r.height * 0.45));
@@ -156,18 +156,12 @@
       let moving = Math.abs(tx - px) > 1e-3 || Math.abs(ty - py) > 1e-3;
       if (!dragging) {
         spinY += velY; spinX += velX;
-        velY *= 0.95; velX *= 0.9;
-        if (Math.abs(velY) < 2e-4) velY = 0;
-        if (Math.abs(velX) < 2e-4) velX = 0;
-        if (!velY && !velX && performance.now() - idleAt > 3500) {
-          spinY = Math.atan2(Math.sin(spinY), Math.cos(spinY));   // take the short way home
-          spinY += (0 - spinY) * 0.045; spinX += (0 - spinX) * 0.06;
-          if (Math.abs(spinY) < 1e-3) spinY = 0;
-          if (Math.abs(spinX) < 1e-3) spinX = 0;
-        }
-        moving = moving || velY || velX || spinY || spinX;
+        velY *= 0.9; velX *= 0.85;
+        if (Math.abs(velY) < 3e-4) velY = 0;
+        if (Math.abs(velX) < 3e-4) velX = 0;
+        moving = moving || velY || velX;
       }
-      spinX = Math.max(-0.55, Math.min(0.55, spinX));
+      spinX = Math.max(-0.8, Math.min(0.8, spinX));
       rig.rotation.y = M.yaw - 0.35 * (1 - slide) + px * 0.45 + spinY;
       rig.rotation.x = 0.12 + py * 0.22 + spinX;
       // lens: from off to the side and in front, to just off the mount, then home
@@ -189,7 +183,7 @@
     // pointer tilt (mouse only): the camera leans toward the cursor
     if (!coarse && !reduce) {
       stage.addEventListener('pointermove', e => {
-        if (dragging || e.pointerType !== 'mouse') return;
+        if (dragging || spun || e.pointerType !== 'mouse') return;   // once you've spun it, hover tilt stops fighting you
         const r = stage.getBoundingClientRect();
         tx = ((e.clientX - r.left) / r.width - 0.5) * 2;
         ty = ((e.clientY - r.top) / r.height - 0.5) * 2;
@@ -199,10 +193,10 @@
     }
 
     // drag / swipe to spin. touch-action: pan-y (CSS) leaves vertical swipes to the page.
-    const SENS = 0.011;   // radians per pixel: a ~300px drag is about half a turn
+    const SENS = 0.009;   // radians per pixel: a ~350px drag is about half a turn
     stage.addEventListener('pointerdown', e => {
       if (e.button > 0) return;
-      dragging = true; velY = velX = 0;
+      dragging = true; spun = true; velY = velX = 0; tx = ty = 0;
       lastX = e.clientX; lastY = e.clientY; lastT = performance.now();
       stage.setPointerCapture(e.pointerId);
       stage.classList.add('kit-dragging', 'kit-spun');
@@ -213,18 +207,18 @@
       const now = performance.now(), dt = Math.max(8, now - lastT);
       const dx = e.clientX - lastX, dy = e.clientY - lastY;
       spinY += dx * SENS;
-      if (e.pointerType === 'mouse') spinX += dy * SENS * 0.6;
+      if (e.pointerType === 'mouse') spinX += dy * SENS * 0.7;
       // velocity per frame (~16ms), smoothed so a flick carries on naturally
       velY = velY * 0.4 + (dx * SENS) * (16 / dt) * 0.6;
-      velX = e.pointerType === 'mouse' ? velX * 0.4 + (dy * SENS * 0.6) * (16 / dt) * 0.6 : 0;
+      velX = e.pointerType === 'mouse' ? velX * 0.4 + (dy * SENS * 0.7) * (16 / dt) * 0.6 : 0;
       lastX = e.clientX; lastY = e.clientY; lastT = now;
       kick();
     });
     const end = () => {
       if (!dragging) return;
-      dragging = false; idleAt = performance.now();
+      dragging = false;
       if (performance.now() - lastT > 90) velY = velX = 0;   // held still before letting go: no coast
-      velY = Math.max(-0.35, Math.min(0.35, velY));
+      velY = Math.max(-0.25, Math.min(0.25, velY));
       stage.classList.remove('kit-dragging');
       kick();
     };
