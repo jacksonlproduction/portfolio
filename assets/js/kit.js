@@ -132,6 +132,7 @@
       cleanCage(T, o);
     });
     parent.add(wrap);
+    return wrap;
   }
   let kickRender = () => {};
 
@@ -175,6 +176,115 @@
     loader.setMeshoptDecoder(K.MeshoptDecoder);
     const get = url => new Promise((ok, fail) => loader.load(url, g => ok(g.scene), undefined, fail));
 
+    // Callouts: each note is pinned to a point on its part (worked out from the part's box once
+    // the lens is home), projected to the screen every frame, with a leader line out to its card.
+    // A note fades when its part turns away from you, so cards never point at hidden things.
+    const notes = (() => {
+      const els = [...stage.querySelectorAll('.kit-note')];
+      const svg = stage.querySelector('.kit-leads');
+      if (!els.length || !svg) return { setup() {}, place() {} };
+      const NS = 'http://www.w3.org/2000/svg';
+      const items = els.map(el => {
+        const line = document.createElementNS(NS, 'polyline');
+        svg.appendChild(line);
+        const n = el.dataset.n.split(',').map(Number);
+        return { el, pin: el.querySelector('.kit-pin'), card: el.querySelector('.kit-card'), line,
+          part: el.dataset.part, at: null, n: new T.Vector3(...n).normalize(), shown: -1 };
+      });
+      items.forEach(it => it.card.addEventListener('click', () => {
+        const open = !it.el.classList.contains('open');
+        items.forEach(o => { o.el.classList.remove('open'); o.card.setAttribute('aria-expanded', 'false'); });
+        if (open) { it.el.classList.add('open'); it.card.setAttribute('aria-expanded', 'true'); }
+        kickRender();
+      }));
+      // taps on a card shouldn't start a spin
+      items.forEach(it => it.card.addEventListener('pointerdown', e => e.stopPropagation()));
+      const box = o => { inner.updateMatrixWorld(true); const b = new T.Box3(); o.traverse(m => { if (m.isMesh) b.expandByObject(m); }); return b; };
+      const toInner = (b) => { const m = new T.Matrix4().copy(inner.matrixWorld).invert(); return b.clone().applyMatrix4(m); };
+      const v = new T.Vector3(), w = new T.Vector3(), cam = new T.Vector3(), c0 = new T.Vector3();
+      return {
+        setup(body, cage, lens) {
+          const bb = toInner(box(body)), cb = cage ? toInner(box(cage)) : bb;
+          const r = 0.42 * Math.max(0.1, bb.max.y - bb.min.y);        // lens barrel radius, roughly
+          items.forEach(it => {
+            it.at = new T.Vector3();
+            if (it.part === 'lens') it.at.set(M.mount[0], M.mount[1] + r, M.mount[2] + M.lensLength * 0.55);
+            if (it.part === 'body') it.at.set(bb.min.x + (bb.max.x - bb.min.x) * 0.28, bb.min.y + (bb.max.y - bb.min.y) * 0.72, bb.max.z);
+            if (it.part === 'cage') it.at.set(cb.min.x + (cb.max.x - cb.min.x) * 0.66, cb.max.y - 0.02, (cb.min.z + cb.max.z) * 0.5);
+          });
+        },
+        place(show) {
+          const W = stage.clientWidth, H = stage.clientHeight;
+          if (svg.getAttribute('viewBox') !== `0 0 ${W} ${H}`) svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+          inner.updateMatrixWorld(true);
+          camera.getWorldPosition(cam);
+          c0.setFromMatrixPosition(inner.matrixWorld).project(camera);
+          const cx = (c0.x + 1) / 2 * W, cy = (1 - c0.y) / 2 * H;
+          const narrow = W < 640, pad = narrow ? 12 : 22, gap = narrow ? 7 : 10;
+          const cols = { l: [], r: [] };
+          items.forEach(it => {
+            if (!it.at) return;
+            v.copy(it.at).applyMatrix4(inner.matrixWorld);
+            w.copy(it.n).transformDirection(inner.matrixWorld);
+            const facing = w.dot(cam.clone().sub(v).normalize());
+            it.a = show ? Math.max(0, Math.min(1, (facing - 0.08) * 4)) : 0;
+            v.project(camera);
+            it.x = (v.x + 1) / 2 * W; it.y = (1 - v.y) / 2 * H;
+            it.cw = it.card.offsetWidth; it.ch = it.card.offsetHeight;
+            if (it.a > 0.02) cols[it.x < cx ? 'l' : 'r'].push(it);
+            it.pin.style.transform = `translate(${it.x}px, ${it.y}px)`;
+            if (Math.abs(it.a - it.shown) > 0.01) {
+              it.shown = it.a;
+              it.el.style.opacity = it.a; it.line.style.opacity = it.a;
+              it.el.style.pointerEvents = it.a > 0.5 ? '' : 'none';
+              if (it.a < 0.5 && it.el.classList.contains('open')) { it.el.classList.remove('open'); it.card.setAttribute('aria-expanded', 'false'); }
+            }
+          });
+          // phones: short chips in a row along the top, in the same left-to-right order as their
+          // pins; an opened one drops to the bottom as a full-width card
+          if (narrow) {
+            const vis = cols.l.concat(cols.r).sort((p, q) => p.x - q.x);
+            const row = vis.filter(it => !it.el.classList.contains('open'));
+            const total = row.reduce((t, it) => t + it.cw, 0) + gap * Math.max(0, row.length - 1);
+            let x = Math.max(pad, (W - total) / 2);
+            row.forEach(it => {
+              const ky = 58;
+              it.card.style.transform = `translate(${x}px, ${ky}px)`;
+              const lx = x + it.cw / 2, ly = ky + it.ch;
+              it.line.setAttribute('points', `${lx},${ly} ${lx},${ly + 10} ${it.x},${it.y}`);
+              x += it.cw + gap;
+            });
+            vis.filter(it => it.el.classList.contains('open')).forEach(it => {
+              const ky = H - it.ch - pad;
+              it.card.style.transform = `translate(${pad}px, ${ky}px)`;
+              const lx = Math.max(pad + 20, Math.min(W - pad - 20, it.x));
+              it.line.setAttribute('points', `${it.x},${it.y} ${lx},${ky}`);
+            });
+            return;
+          }
+          // cards sit in a column at each edge, in the same top-to-bottom order as their pins,
+          // nudged apart so they never overlap; the leader line bends once to reach them
+          const top = narrow ? 52 : pad, bottom = H - (narrow ? 86 : 96);
+          for (const side of ['l', 'r']) {
+            const col = cols[side].sort((p, q) => p.y - q.y);
+            let y = top;
+            col.forEach(it => { it.ky = Math.max(y, Math.min(bottom - it.ch, it.y - it.ch / 2)); y = it.ky + it.ch + gap; });
+            let lim = bottom;
+            for (let i = col.length - 1; i >= 0; i--) { const it = col[i]; it.ky = Math.min(it.ky, lim - it.ch); lim = it.ky - gap; }
+            col.forEach(it => {
+              it.ky = Math.max(top, it.ky);
+              const kx = side === 'l' ? pad : W - it.cw - pad;
+              const lx = side === 'l' ? kx + it.cw : kx;
+              const ly = Math.max(it.ky + 14, Math.min(it.ky + it.ch - 14, it.y));
+              const bend = side === 'l' ? Math.max(lx + 14, Math.min(it.x - 10, lx + 40)) : Math.min(lx - 14, Math.max(it.x + 10, lx - 40));
+              it.card.style.transform = `translate(${kx}px, ${it.ky}px)`;
+              it.line.setAttribute('points', `${it.x},${it.y} ${bend},${ly} ${lx},${ly}`);
+            });
+          }
+        },
+      };
+    })();
+
     Promise.all([get(stage.dataset.body), stage.dataset.cage ? get(stage.dataset.cage).catch(() => null) : null]).then(([body, cageModel]) => {
       M = JSON.parse(stage.dataset.fit);
       // body: centred on its own box, front (mount side) facing +z
@@ -187,7 +297,7 @@
       });
       inner.add(body);
       dress(T, inner, renderer);
-      if (cageModel) fitCage(T, cageModel, inner);
+      const cage = cageModel ? fitCage(T, cageModel, inner) : null;
       // lens: built in code (lens-model.js), axis along y with the mount face at y = 0.
       // Tip it forward so its axis runs along +z, mount end against the body.
       const lens = window.buildSigmaLens(T, M.lensLength);
@@ -196,6 +306,7 @@
       tip = new T.Group(); tip.rotation.x = Math.PI / 2; tip.add(lens);
       lensPivot.add(tip);
       lensPivot.position.set(M.mount[0], M.mount[1], M.mount[2]);
+      notes.setup(body, cage, lens);
       measure();
       stage.classList.add('kit-ready');
       resize();
@@ -222,7 +333,7 @@
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       const vf = camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
-      baseDist = radius * (camera.aspect < 1 ? 1.22 : 1.06) / Math.sin(Math.min(vf, hf));   // tall screens: the long lens points sideways, so leave more room
+      baseDist = radius * (camera.aspect < 1 ? 1.22 : stage.querySelector('.kit-note') ? 1.3 : 1.06) / Math.sin(Math.min(vf, hf));   // tall screens: the long lens points sideways, so leave more room
       camDist = 0;
       camera.updateProjectionMatrix();
       render(true);
@@ -284,7 +395,7 @@
       if (coarse && f && !force && now - lastFrame < 33) return true;   // phones: float at 30fps
       lastFrame = now;
       const k = [p.toFixed(4), px.toFixed(4), py.toFixed(4), spinY.toFixed(4), spinX.toFixed(4), camDist.toFixed(4), f ? t.toFixed(3) : 0].join();
-      if (force || k !== last) { last = k; renderer.render(scene, camera); }
+      if (force || k !== last) { last = k; renderer.render(scene, camera); notes.place(locked); }
       return !!moving || dragging;
     }
     const tick = () => { raf = 0; if (render()) raf = requestAnimationFrame(tick); };
