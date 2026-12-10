@@ -68,6 +68,7 @@
 
   /* ───────── Accessible list (and fallback when WebGL is missing) ───────── */
   const list = document.getElementById('reel-list');
+  list.replaceChildren();   // drop the build-time list from the page source (tools/prerender.js)
   SRC.forEach((p, i) => {
     const li = document.createElement('li');
     const b = document.createElement('button');

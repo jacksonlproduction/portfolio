@@ -50,3 +50,14 @@ Hero: search `index.html` for `hit harder`. Work, About and Contact intros are r
 
 ## Previewing locally
 From the repo folder run `python3 -m http.server` and open http://localhost:8000.
+
+## Business page (/carlsbad-videographer)
+`carlsbad-videographer.html` is the landing page for local business clients ("Video for Businesses" in the nav and phone menu). The three project cards are written straight into the HTML (title, client/kind and a caption each) so search engines can read them; clicking one opens the site's video player. To swap a project, change its `data-yt` (the YouTube ID, which must also be in `projects.js`), thumbnail links, title and caption. The quote form at the bottom is the same Formspree form as the homepage.
+
+## "How did you hear about me?"
+Optional chips on both forms (ChatGPT, Google, Instagram, Referral, Other). The answer arrives in the Formspree email as `heard_about`; it's left out when blank. Each message also says which `page` it was sent from.
+
+## Search engines
+- `build.sh` runs `tools/prerender.js`, which writes the project titles and captions from `projects.js` into the homepage and /work HTML (the cards themselves are drawn by JavaScript, which many crawlers don't run).
+- `404.html` makes unknown addresses return a real "not found" (without it, Cloudflare Pages answers every address with the homepage).
+- `robots.txt` allows everything and names OAI-SearchBot (ChatGPT search) explicitly; `sitemap.xml` lists the three pages.

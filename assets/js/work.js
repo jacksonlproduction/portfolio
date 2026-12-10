@@ -94,6 +94,7 @@
   const topCards = grid ? TOP.map(p => makeCard(p, grid, true)) : [];
   const cards = allGrid ? P.map(p => makeCard(p, allGrid, false)) : [];   // the All work page (filters act on these)
   const everyCard = topCards.concat(cards);
+  document.getElementById('work-static')?.remove();   // the build-time list (tools/prerender.js); the cards stand in for it now
 
   /* ───────── Preview: hover on desktop, press and hold on touch ───────── */
   // A short rest on a card (or holding a finger on it) plays its real video in place: a muted YouTube loop (ytloop.js).

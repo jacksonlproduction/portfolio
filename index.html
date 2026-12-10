@@ -148,6 +148,7 @@
       <ul class="nav-links">
         <li><a href="#work" data-cursor="link" data-magnet>Work</a></li>
         <li><a href="#about" data-cursor="link" data-magnet>About</a></li>
+        <li><a href="/carlsbad-videographer" data-cursor="link" data-magnet>Video for Businesses</a></li>
       </ul>
       <div class="nav-right">
         <a class="nav-cta" href="#contact" data-cursor="link" data-magnet><span class="dot" aria-hidden="true"></span>Let's talk</a>
@@ -161,7 +162,8 @@
       <ol class="menu-links">
         <li><a href="#work"><small>01</small>Work</a></li>
         <li><a href="#about"><small>02</small>About</a></li>
-        <li><a href="#contact"><small>03</small>Contact</a></li>
+        <li><a href="/carlsbad-videographer"><small>03</small>Video for Businesses</a></li>
+        <li><a href="#contact"><small>04</small>Contact</a></li>
       </ol>
     </nav>
     <p class="menu-foot"><a href="https://www.instagram.com/jacksonluria" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@jacksonluria" target="_blank" rel="noopener">TikTok</a> · <a href="https://www.linkedin.com/in/jacksonluria/" target="_blank" rel="noopener">LinkedIn</a></p>
@@ -200,7 +202,7 @@
     </div>
 
     <!-- Screen-reader and no-WebGL fallback list of the same projects -->
-    <ul class="reel-fallback" id="reel-list"></ul>
+    <ul class="reel-fallback" id="reel-list"><!--prerender:projects--></ul>
   </header>
 
   <!-- ═════════ SELECTED WORK ═════════ -->
@@ -371,6 +373,15 @@
             </div>
 
             <label class="field"><span>Anything else? <em>Optional</em></span><textarea name="message" id="cf-message" rows="3" placeholder="What's it for, and when? A sentence or two is plenty."></textarea></label>
+
+            <fieldset class="field-chips" id="cf-heard">
+              <legend>How did you hear about me? <em>Optional</em></legend>
+              <label><input type="radio" name="heard" value="ChatGPT"><span data-cursor="link">ChatGPT</span></label>
+              <label><input type="radio" name="heard" value="Google"><span data-cursor="link">Google</span></label>
+              <label><input type="radio" name="heard" value="Instagram"><span data-cursor="link">Instagram</span></label>
+              <label><input type="radio" name="heard" value="Referral"><span data-cursor="link">Referral</span></label>
+              <label><input type="radio" name="heard" value="Other"><span data-cursor="link">Other</span></label>
+            </fieldset>
 
             <details class="cf-more" id="cf-more">
               <summary data-cursor="link"><span class="plus" aria-hidden="true"></span>Add budget, date or location <em>Optional</em></summary>
