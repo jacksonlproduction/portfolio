@@ -60,6 +60,7 @@ const FORM_ENDPOINT = 'https://formspree.io/f/mnpjdbba';
       phone: isEmail(contact) ? '' : contact,
       type: types.join(', '),
       budget: form.querySelector('input[name="budget"]:checked')?.value || '',
+      heard: form.querySelector('input[name="heard"]:checked')?.value || '',
       date: val('cf-date'),
       location: val('cf-location'),
       message: val('cf-message'),
@@ -85,6 +86,7 @@ const FORM_ENDPOINT = 'https://formspree.io/f/mnpjdbba';
     if (d.location) el('cf-location').value = d.location;
     (d.type || '').split(', ').forEach(t => { const i = form.querySelector(`input[name="type"][value="${CSS.escape(t)}"]`); if (i) i.checked = true; });
     if (d.budget) { const i = form.querySelector(`input[name="budget"][value="${CSS.escape(d.budget)}"]`); if (i) i.checked = true; }
+    if (d.heard) { const i = form.querySelector(`input[name="heard"][value="${CSS.escape(d.heard)}"]`); if (i) i.checked = true; }
     if (d.budget || d.date || d.location) el('cf-more').open = true;
   }
   const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch (e) {} };
@@ -93,9 +95,11 @@ const FORM_ENDPOINT = 'https://formspree.io/f/mnpjdbba';
   form.addEventListener('change', saveDraft);
 
   /* "Want one like this?" from the video player, on this page or arriving from work.html */
+  // project kinds (projects.js) → the form's five options
+  const KIND_TO_TYPE = { 'Hype edit': 'Hype edit', 'Short doc': 'Doc / story', Feature: 'Doc / story', Social: 'Social', Event: 'Event' };
   function prefill({ title, kind }) {
     if (kind) {
-      const i = form.querySelector(`input[name="type"][value="${CSS.escape(kind)}"]`);
+      const i = form.querySelector(`input[name="type"][value="${CSS.escape(KIND_TO_TYPE[kind] || 'Other')}"]`);
       if (i) i.checked = true;
     }
     const msg = el('cf-message');
@@ -141,6 +145,7 @@ const FORM_ENDPOINT = 'https://formspree.io/f/mnpjdbba';
       budget: d.budget,
       date: d.date,
       location: d.location,
+      heard_about: d.heard,   // optional "How did you hear about me?"; left out of the email when blank
       page: location.pathname,
     };
     Object.keys(payload).forEach(k => { if (payload[k] === '' && k !== '_gotcha') delete payload[k]; });

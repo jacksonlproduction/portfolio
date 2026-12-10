@@ -27,7 +27,7 @@ Order in the file = order on the reel and in the grid. With fewer than 9 project
 In `index.html`, search for `about-fan`. The five polaroids sit in a fan that spreads apart on hover (a swipeable row on phones); `--k` on each one is its place in the fan, from `-2` (left) to `2` (right), and `--k2` is that number squared.
 - Photos: put images in `assets/img/scrapbook/` and add `<img src="assets/img/scrapbook/your-photo.jpg" alt="what's in it">` inside a `.snap-photo` div (you can delete the `ph-label` span).
 - The portrait next to the bio is `assets/img/scrapbook/about-me.jpg` (cropped from the original in `assets/img/src/`); search `about-portrait` in `index.html` to change it. Phone photos in HEIC need converting to JPG first; browsers can't show HEIC.
-- Two polaroids are already wired up and waiting for their photos: save them as `assets/img/scrapbook/cardiff.jpg` and `assets/img/scrapbook/vista-muay-thai.jpg`. Polaroids with the `bw` class show the photo in black and white with heavier film grain. Nudge the crop with `object-position` on the `<img>`.
+- The fan shows four photos (gimbal, New York skyline, golden hour, hot seat); originals are in `assets/img/src/`. Cardiff and Vista polaroids are ready but commented out in `index.html` until `assets/img/scrapbook/cardiff.jpg` and `assets/img/scrapbook/vista-muay-thai.jpg` exist. Polaroids with the `bw` class show the photo in black and white with heavier film grain. Nudge the crop with `object-position` on the `<img>`.
 - Captions are the `<figcaption>` text. Wrap a place name in `<span class="loc">` to set it as a small spaced-out location line. **Don't use numbers in captions** — see the font note below.
 - Bio text, the quick facts (city, year, etc.) and the "Shoots on" kit line are just above the photo fan.
 
@@ -50,3 +50,14 @@ Hero: search `index.html` for `hit harder`. Work, About and Contact intros are r
 
 ## Previewing locally
 From the repo folder run `python3 -m http.server` and open http://localhost:8000.
+
+## Business page (/carlsbad-videographer)
+`carlsbad-videographer.html` is the landing page for local business clients ("Video for Businesses" in the nav and phone menu). The three project cards are written straight into the HTML (title, client/kind and a caption each) so search engines can read them; clicking one opens the site's video player. To swap a project, change its `data-yt` (the YouTube ID, which must also be in `projects.js`), thumbnail links, title and caption. The quote form at the bottom is the same Formspree form as the homepage.
+
+## "How did you hear about me?"
+Optional chips on both forms (ChatGPT, Google, Instagram, Referral, Other). The answer arrives in the Formspree email as `heard_about`; it's left out when blank. Each message also says which `page` it was sent from.
+
+## Search engines
+- `build.sh` runs `tools/prerender.js`, which writes the project titles and captions from `projects.js` into the homepage and /work HTML (the cards themselves are drawn by JavaScript, which many crawlers don't run).
+- `404.html` makes unknown addresses return a real "not found" (without it, Cloudflare Pages answers every address with the homepage).
+- `robots.txt` allows everything and names OAI-SearchBot (ChatGPT search) explicitly; `sitemap.xml` lists the three pages.

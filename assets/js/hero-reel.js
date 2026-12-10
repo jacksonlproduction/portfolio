@@ -68,6 +68,7 @@
 
   /* ───────── Accessible list (and fallback when WebGL is missing) ───────── */
   const list = document.getElementById('reel-list');
+  list.replaceChildren();   // drop the build-time list from the page source (tools/prerender.js)
   SRC.forEach((p, i) => {
     const li = document.createElement('li');
     const b = document.createElement('button');
@@ -98,19 +99,47 @@
   }
   setNow(0);
 
+  /* ───────── Light version for computers that can't run the 3D reel ─────────
+     Shown when WebGL is missing, when the browser would draw 3D without the graphics card
+     (software rendering, which crawls), or when the reel still runs slowly at its lowest quality.
+     The reel's frames become a scrollable strip of thumbnails, and html.lite turns off the
+     heaviest visual effects. Add ?lite or ?full to the address to force either version. */
+  const params = new URLSearchParams(location.search);
+  let lite = false;
+  function showFallback() {
+    if (lite) return;
+    lite = true;
+    hero.classList.add('no-webgl');
+    document.documentElement.classList.add('lite');
+    canvas.remove();
+    if (hint) hint.remove();
+    hintState = 'gone';
+    list.querySelectorAll('li').forEach((li, i) => {
+      const thumbs = window.thumbSources ? window.thumbSources(SRC[i]) : [];
+      if (!thumbs.length || li.querySelector('img')) return;
+      const im = document.createElement('img');
+      im.alt = ''; im.loading = 'lazy'; im.decoding = 'async';
+      li.querySelector('button').prepend(im);
+      window.loadThumb(im, thumbs, () => im.remove());
+    });
+  }
+  // the inline script at the top of index.html already checked the graphics and set html.lite
+  if (document.documentElement.classList.contains('lite')) { showFallback(); return; }
+
   /* ───────── WebGL setup ───────── */
   let renderer;
   try {
     if (!window.THREE) throw new Error('three missing');
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    // Dense (Retina) screens already look smooth, so skip the costly edge-smoothing there.
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: (devicePixelRatio || 1) < 2, alpha: true, powerPreference: 'high-performance' });
   } catch (err) {
-    hero.classList.add('no-webgl');
-    canvas.remove();
-    if (hint) hint.remove();
-    hintState = 'gone';
+    showFallback();
     return;
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  // Render resolution: full sharpness up to 2x on Retina/phone screens.
+  // If the device can't keep up, the loop below steps it down (see "Adaptive quality").
+  let dpr = Math.min(devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(dpr);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.setClearColor(0x000000, 0);
 
@@ -174,7 +203,7 @@
     t.encoding = THREE.sRGBEncoding;
     t.wrapS = THREE.RepeatWrapping;
     t.repeat.set(N, 1);
-    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     return t;
   }
   /* Motion blur: pictures and film edge smear along the direction of spin, scaled by speed.
@@ -211,12 +240,16 @@
   spin.add(band);
 
   /* Film grain: three pre-baked layers cycled while a frame plays (cheap to draw, no blend modes). */
-  const FW = 640, FH = Math.round(640 * H_FRAME / (R * ARC));
+  const FW = 640, FH = Math.round(640 * H_FRAME / (R * ARC));   // logical frame size (layout units)
+  // Texture detail: draw the frames at 1.6x on big or dense screens so the front frame isn't upscaled
+  // (soft/pixelated); stay at 1x on small, low-power devices.
+  const Q = (Math.min(innerWidth, 1800) * Math.min(devicePixelRatio || 1, 2) > 1400 && (navigator.hardwareConcurrency || 4) >= 4) ? 1.6 : 1;
+  const TW = Math.round(FW * Q), TH = Math.round(FH * Q);
   const grains = [0, 1, 2].map(() => {
     const c = document.createElement('canvas');
-    c.width = FW; c.height = FH;
+    c.width = TW; c.height = TH;
     const g = c.getContext('2d');
-    const d = g.createImageData(FW, FH);
+    const d = g.createImageData(TW, TH);
     for (let k = 0; k < d.data.length; k += 4) {
       const v = Math.random() < 0.5 ? 0 : 255;
       d.data[k] = d.data[k + 1] = d.data[k + 2] = v;
@@ -229,10 +262,11 @@
   /* One frame per project. Front faces show the picture; back faces show it mirrored and dim, like light through film. */
   const frames = P.map((p, i) => {
     const c = document.createElement('canvas');
-    c.width = FW; c.height = FH;
+    c.width = TW; c.height = TH;
+    c.getContext('2d').setTransform(Q, 0, 0, Q, 0, 0);
     const tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     const front = new THREE.Mesh(
       new THREE.CylinderGeometry(R + 0.006, R + 0.006, H_FRAME, 40, 1, true, -ARC / 2, ARC),
       addBlur(new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide }), blurFrame)
@@ -249,12 +283,15 @@
     pivot.add(lift);
     spin.add(pivot);
     const f = { p, i, c, g: c.getContext('2d'), tex, front, lift, pop: 0, play: 0, dim: 1, img: null, bg: null, fg: null, lastDraw: 0 };
-    const src = p.poster || (p.youtube ? `https://i.ytimg.com/vi/${encodeURIComponent(p.youtube)}/hqdefault.jpg` : '');
-    if (src) {
+    const thumbs = window.thumbSources ? window.thumbSources(p) : [];
+    if (thumbs.length) {
       const im = new Image();
       im.crossOrigin = 'anonymous';
-      im.onload = () => { f.img = im; bake(f); draw(f, performance.now() / 1000); };
-      im.src = src;
+      im.decoding = 'async';
+      im.addEventListener('load', () => { if (im.naturalWidth > 120) { f.img = im; bake(f); draw(f, performance.now() / 1000); } });
+      const nearFront = i < 3 || i > P.length - 3;
+      if (nearFront) window.loadThumb(im, thumbs);
+      else { if ('fetchPriority' in im) im.fetchPriority = 'low'; setTimeout(() => window.loadThumb(im, thumbs), 900 + i * 60); }
     }
     return f;
   });
@@ -284,23 +321,29 @@
     const W = FW, H = FH;
     f.bg = f.bg || document.createElement('canvas');
     f.fg = f.fg || document.createElement('canvas');
-    f.bg.width = f.fg.width = W;
-    f.bg.height = f.fg.height = H;
+    f.bg.width = f.fg.width = TW;
+    f.bg.height = f.fg.height = TH;
     const b = f.bg.getContext('2d');
+    b.setTransform(Q, 0, 0, Q, 0, 0);
     if (f.img && p.vertical) {
       // Shorts: blurred fill behind, the 9:16 picture (centre of the thumbnail) standing in the middle
       const iw = f.img.width, ih = f.img.height, s = Math.max(W / iw, H / ih);
-      b.filter = 'blur(18px) brightness(.55)';
+      b.filter = `blur(${Math.round(18 * Q)}px) brightness(.55)`;
       b.drawImage(f.img, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
       b.filter = 'none';
-      const cw = ih * 9 / 16, ph = H * 0.84, pw = ph * 9 / 16;
+      // portrait thumbnails (the Short's own frame) are used whole; landscape ones are cropped to the centre
+      const portrait = ih > iw;
+      const cw = portrait ? iw : ih * 9 / 16, ch = portrait ? Math.min(ih, iw * 16 / 9) : ih;
+      const ph = H * 0.84, pw = ph * 9 / 16;
       b.save();
       b.beginPath(); b.roundRect((W - pw) / 2, (H - ph) / 2, pw, ph, 14); b.clip();
-      b.drawImage(f.img, (iw - cw) / 2, 0, cw, ih, (W - pw) / 2, (H - ph) / 2, pw, ph);
+      b.imageSmoothingQuality = 'high';
+      b.drawImage(f.img, (iw - cw) / 2, (ih - ch) / 2, cw, ch, (W - pw) / 2, (H - ph) / 2, pw, ph);
       b.restore();
       b.fillStyle = 'rgba(0,0,0,.18)';
       b.fillRect(0, 0, W, H);
     } else if (f.img) {
+      b.imageSmoothingQuality = 'high';
       const s = Math.max(W / f.img.width, H / f.img.height);
       const w = f.img.width * s, h = f.img.height * s;
       b.drawImage(f.img, (W - w) / 2, (H - h) / 2, w, h);
@@ -314,6 +357,7 @@
       b.fillRect(0, 0, W, H);
     }
     const g = f.fg.getContext('2d');
+    g.setTransform(Q, 0, 0, Q, 0, 0);
     g.clearRect(0, 0, W, H);
     // vignette for legibility
     const vg = g.createLinearGradient(0, H * 0.35, 0, H);
@@ -351,11 +395,12 @@
 
   // Composite one frame of "footage": background, drifting light leak, grain, then text on top.
   let grainTick = 0;
+  let dirty = true;   // the scene only re-renders when something on it actually changed
   function draw(f, t) {
     if (!f.bg) bake(f);
     const { g, i } = f;
     const W = FW, H = FH, ph = f.play;
-    g.drawImage(f.bg, 0, 0);
+    g.drawImage(f.bg, 0, 0, W, H);
     if (!f.img) {
       const lx = W * (0.3 + 0.4 * (0.5 + 0.5 * Math.sin(t * 0.7 + i * 1.7)));
       const ly = H * (0.45 + 0.2 * Math.cos(t * 0.5 + i));
@@ -366,9 +411,9 @@
       g.fillRect(0, 0, W, H);
     }
     g.globalAlpha = 0.55 + 0.45 * ph;
-    g.drawImage(grains[ph > 0.02 ? (grainTick++ % 3) : 0], 0, 0);
+    g.drawImage(grains[ph > 0.02 ? (grainTick++ % 3) : 0], 0, 0, W, H);
     g.globalAlpha = 1;
-    g.drawImage(f.fg, 0, 0);
+    g.drawImage(f.fg, 0, 0, W, H);
     if (ph > 0.01) {
       const prog = (t * 0.07 + i * 0.137) % 1;
       g.fillStyle = `rgba(255,255,255,${0.18 * ph})`;
@@ -378,6 +423,7 @@
     }
     f.lastDraw = t;
     f.tex.needsUpdate = true;
+    dirty = true;
   }
 
   frames.forEach(f => draw(f, 0));
@@ -462,14 +508,15 @@
   /* ───────── Sizing ───────── */
   let W = 0, H = 0, radiusPx = 400;
   function resize() {
+    dirty = true;
     W = hero.clientWidth; H = hero.clientHeight;
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     const half = Math.tan((camera.fov * Math.PI) / 360);
-    const want = R * (camera.aspect < 1 ? 0.5 : 1.02);
+    const want = R * (camera.aspect < 1 ? 0.5 : 1.08);   // desktop: a touch smaller so it clears the labels below
     const dist = Math.max(8.6, want / (half * camera.aspect) + R);
     camera.position.set(0, 0.7, dist);
-    camera.lookAt(0, -0.05, 0);
+    camera.lookAt(0, camera.aspect < 1 ? -0.05 : -0.22, 0);   // desktop: sit the reel a little higher, leaving room above the labels
     camera.updateProjectionMatrix();
     scene.fog.near = dist - R * 0.3;
     scene.fog.far = dist + R * 1.7;
@@ -510,7 +557,14 @@
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     if (e.pointerType === 'mouse') dismissHint();   // on touch, wait to see if it's a drag/tap or a page scroll
-    pressed = hovered;   // remember which frame was under the pointer when the press started
+    // remember which frame is under the finger/pointer as the press starts. Touch has no hover beforehand,
+    // so find the frame right here rather than relying on the last hover.
+    const r = canvas.getBoundingClientRect();
+    mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    camera.updateMatrixWorld();
+    ray.setFromCamera(mouse, camera);
+    const hit = ray.intersectObjects(hitTargets, false)[0];
+    pressed = hit ? hit.object.userData.index : -1;
     dragging = true; moved = 0; vel = 0; carry = 0;
     dragAngle = angle;
     isTouch = e.pointerType !== 'mouse';
@@ -585,9 +639,38 @@
   const lerp = (a, b, k) => a + (b - a) * k;
   const glowBoost = hero.querySelector('.hero-glow-boost');
   let running = true, raf = 0, prevRot = angle, boost = 0, lastBoost = -1, lastT = 0, blurSm = 0;
+  let lastRot = NaN, lastScale = NaN, lastTiltX = NaN, mouseMoved = true;
+  canvas.addEventListener('pointermove', () => { mouseMoved = true; }, { passive: true });
+  addEventListener('scroll', () => { mouseMoved = true; }, { passive: true });   // the page moved under a still pointer
+  // Adaptive quality: if rendering keeps running slow (under ~38fps), lower the resolution a step at a time.
+  const DPR_STEPS = [2, 1.75, 1.5, 1.25, 1, 0.85, 0.75];
+  let slowSum = 0, slowN = 0, startedAt = performance.now(), lastTick = 0, renderedLastTick = false;
+  // gap = time since the previous animation tick; only counted when that tick also rendered, because the
+  // reel renders on demand and a pause between renders is idle time, not slowness.
+  function checkSpeed(nowMs, gap) {
+    if (!gap || gap > 250 || nowMs - startedAt < 3000) return;   // ignore start-up and tab-switch pauses
+    slowSum += gap; slowN++;
+    if (slowN < 40) return;
+    const avg = slowSum / slowN;
+    slowSum = 0; slowN = 0;
+    if (avg > 26) {
+      const next = DPR_STEPS.find(d => d < dpr - 0.01);
+      if (next) { dpr = next; renderer.setPixelRatio(dpr); resize(); }
+      else if (avg > 50 && !params.has('full')) goLite();   // under ~20fps even at the lowest quality
+    }
+  }
 
+  let lastFloat = 0, lastFloatY = 0;
+  // Phones/tablets: the same float done by CSS on the canvas, so the GPU doesn't redraw the reel 30x a second.
+  const cssFloat = !canHoverClip;
+  if (cssFloat) canvas.classList.add('reel-float');
+  const footageStep = cssFloat ? 1 / 12 : 1 / 24;
+  let lastPageScroll = 0;
+  addEventListener('scroll', () => { lastPageScroll = performance.now(); }, { passive: true });
   function frame(nowMs) {
     raf = requestAnimationFrame(frame);
+    const tickGap = lastTick ? nowMs - lastTick : 0;
+    lastTick = nowMs;
     const t = nowMs / 1000;
     // Time-based easing so motion feels the same on 60Hz and 120Hz screens.
     const dt = lastT ? Math.min(0.05, (nowMs - lastT) / 1000) : 1 / 60;
@@ -606,11 +689,12 @@
         if (Math.abs(vel) <= 0.0015) { vel = 0; target = snap(angle + carry); }
       } else if (!carry) {
         angle = lerp(angle, target, ease(0.075));
+        if (Math.abs(target - angle) < 1e-5) angle = target;   // land exactly, so a resting reel stops re-rendering
       }
     }
     // autoplay: advance one frame every few seconds when nobody is touching it
     if (!reduce && !dragging && !wheeling && !lbOpen && hovered < 0 && vel === 0 &&
-        Math.abs(target - angle) < 0.003 && nowMs - lastInteract > 4200) {
+        Math.abs(target - angle) < 0.003 && nowMs - lastInteract > 4200 && nowMs - lastPageScroll > 1200) {   // not mid-scroll
       target -= STEP;
       lastInteract = nowMs;
     }
@@ -628,13 +712,29 @@
       hint.style.transform = `translate3d(${((hintPos.x + 1) / 2 * W).toFixed(1)}px, ${((1 - hintPos.y) / 2 * H).toFixed(1)}px, 0)`;
     }
 
-    // intro settle
-    tilt.scale.setScalar(lerp(tilt.scale.x, 1, ease(0.045)));
-    tilt.rotation.x = lerp(tilt.rotation.x, TILT.x, ease(0.045));
+    // intro settle (snaps once close, so a settled reel stops changing)
+    const sc = lerp(tilt.scale.x, 1, ease(0.045));
+    tilt.scale.setScalar(Math.abs(sc - 1) < 1e-4 ? 1 : sc);
+    const rx = lerp(tilt.rotation.x, TILT.x, ease(0.045));
+    tilt.rotation.x = Math.abs(rx - TILT.x) < 1e-5 ? TILT.x : rx;
 
-    // hover
-    hovered = -1;
-    if (pointerIn && !dragging && !lbOpen) {
+    // levitation: a slow float and sway. Stepped ~30 times a second so a resting reel stays cheap to draw.
+    if (!reduce && !cssFloat && nowMs - lastFloat >= 33) {
+      lastFloat = nowMs;
+      tilt.position.y = TILT.y + Math.sin(t * 1.15) * 0.07;
+      tilt.rotation.z = TILT.z + Math.sin(t * 0.7 + 1) * 0.014;
+    }
+
+    // has the reel itself moved since the last render?
+    const rotNow = spin.rotation.y;
+    const reelMoved = rotNow !== lastRot || tilt.scale.x !== lastScale || tilt.rotation.x !== lastTiltX || tilt.position.y !== lastFloatY;
+    if (reelMoved) { dirty = true; lastRot = rotNow; lastScale = tilt.scale.x; lastTiltX = tilt.rotation.x; lastFloatY = tilt.position.y; }
+
+    // hover (only re-checked when the pointer or the reel moved)
+    if (!pointerIn || dragging || lbOpen) hovered = -1;
+    else if (mouseMoved || reelMoved) {
+      mouseMoved = false;
+      hovered = -1;
       camera.updateMatrixWorld();
       ray.setFromCamera(mouse, camera);
       const hit = ray.intersectObjects(hitTargets, false)[0];
@@ -653,20 +753,25 @@
       if (want !== dwellFor) { dwellFor = want; dwellSince = nowMs; }
       if (clip && want !== clipFor) stopClip();
       if (want >= 0 && !clip && nowMs - dwellSince > CLIP_DWELL) startClip(want);
-      if (clip) placeClip();
+      if (clip && (dirty || !clip.placed)) { placeClip(); clip.placed = true; }
     }
 
+    const near = (v, goal, eps) => (Math.abs(v - goal) < eps ? goal : v);
     for (const f of frames) {
       const isHover = f.i === hovered;
-      f.pop = lerp(f.pop, isHover ? 1 : 0, ease(0.12));
+      const pop = near(lerp(f.pop, isHover ? 1 : 0, ease(0.12)), isHover ? 1 : 0, 1e-3);
+      const dimGoal = hovered >= 0 && !isHover ? 0.5 : 1;
+      const dim = near(lerp(f.dim, dimGoal, ease(0.1)), dimGoal, 1e-3);
+      if (pop !== f.pop || dim !== f.dim) dirty = true;
+      f.pop = pop; f.dim = dim;
       f.lift.position.z = f.pop * 0.2;
       f.lift.scale.setScalar(1 + f.pop * 0.035);
-      f.dim = lerp(f.dim, hovered >= 0 && !isHover ? 0.5 : 1, ease(0.1));
       f.front.material.color.setScalar(f.dim);
       const wantPlay = isHover || (hovered < 0 && settled && f.i === fi) ? 1 : 0;
       f.play = lerp(f.play, wantPlay, ease(0.08));
       // the "footage" on a frame updates at 24fps, like film, while the reel itself moves at full frame rate
-      if (f.play > 0.01 && t - f.lastDraw >= 1 / 24) draw(f, t);
+      // phones: 12fps, and paused while the page is scrolling so scrolling stays smooth
+      if (f.play > 0.01 && t - f.lastDraw >= footageStep && nowMs - lastPageScroll > 220) draw(f, t);
       else if (f.play <= 0.01 && f.play > 0.0005) { f.play = 0; draw(f, t); }
     }
 
@@ -676,7 +781,10 @@
     prevRot = rot;
 
     // motion blur like a film camera's 180° shutter at 24fps (1/48s of motion); slow drifts stay sharp
-    blurSm = lerp(blurSm, reduce ? 0 : Math.min(0.14, Math.max(0, omega - 0.35) / 48), ease(0.35));
+    // capped low: a strong smear wipes out the pictures and sprocket holes and reads as a glitch
+    blurSm = lerp(blurSm, reduce ? 0 : Math.min(0.035, Math.max(0, omega - 0.8) / 64), ease(0.35));
+    if (blurSm < 1e-5) blurSm = 0;
+    if (blurSm !== blurFrame.value * ARC) dirty = true;
     blurFrame.value = blurSm / ARC;
     blurBand.value = blurSm / (Math.PI * 2) * N;
 
@@ -684,7 +792,21 @@
     boost = lerp(boost, Math.min(1, omega * 0.35 + (hovered >= 0 ? 0.35 : 0)), ease(0.08));
     if (glowBoost && Math.abs(boost - lastBoost) > 0.01) { glowBoost.style.opacity = boost.toFixed(3); lastBoost = boost; }
 
-    renderer.render(scene, camera);
+    if (dirty) {
+      dirty = false;
+      renderer.render(scene, camera);
+      if (renderedLastTick) checkSpeed(nowMs, tickGap);
+      renderedLastTick = true;
+    } else renderedLastTick = false;   // idle ticks don't count toward the speed check
+  }
+
+  // Give up on the 3D reel for good and switch to the light version.
+  function goLite() {
+    setRunning(false);
+    if (typeof stopClip === 'function') stopClip();
+    if (clipLayer) clipLayer.remove();
+    renderer.dispose();
+    showFallback();
   }
 
   function setRunning(on) {
@@ -692,11 +814,12 @@
     running = on;
     if (!on && typeof stopClip === 'function') stopClip();
     lastT = 0;
+    dirty = true;
     if (on) raf = requestAnimationFrame(frame);
     else cancelAnimationFrame(raf);
   }
   // The reel pauses while offscreen, while the tab is hidden, and while a project is open on top of it.
-  var syncRunning = () => setRunning(onScreen && !document.hidden && !lbOpen);
+  var syncRunning = () => setRunning(!lite && onScreen && !document.hidden && !lbOpen);
   raf = requestAnimationFrame(frame);
   let onScreen = true;
   new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; syncRunning(); }).observe(hero);

@@ -1,0 +1,19 @@
+# Cloudflare Pages response headers.
+# Fonts and the 3D library rarely change, so browsers can keep them for a year.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Scripts and styles: every build stamps their links with ?v=<commit>, so browsers can keep each copy
+# for a year and still pick up new versions right away.
+/assets/js/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/css/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Photos change rarely: keep them for a week.
+/assets/img/*
+  Cache-Control: public, max-age=604800
