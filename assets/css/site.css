@@ -411,6 +411,62 @@ button { font: inherit; color: inherit; }
 .wa-arrow { display: inline-block; transition: transform .5s var(--ease-out); }
 .wa-btn:hover .wa-arrow { transform: translateX(4px); }
 
+/* More work strip (home page): every other project in one sideways row, so all the work is on the page
+   without adding much height. Cards come from work.js; the last tile links to the All work page. */
+.rail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; min-width: 0; padding-top: 32px; border-top: 1px solid var(--hair); }
+.rail[hidden] { display: none; }
+.rail-head { display: flex; align-items: center; gap: 14px 24px; flex-wrap: wrap; }
+.rail-title { margin: 0; font-size: clamp(22px, 2.2vw, 30px); font-weight: 600; letter-spacing: -.04em; white-space: nowrap; }
+.rail-title sup { font-size: 12px; font-weight: 500; color: var(--ink-2); letter-spacing: 0; margin-left: 2px; }
+.rail-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.rail-chips[hidden] { display: none; }
+.rail-chips .chip { padding: 7px 13px 8px; font-size: 13px; }
+.rail-nav { display: flex; gap: 8px; margin-left: auto; }
+.rail-btn {
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--hair); background: var(--paper); color: var(--ink);
+  font-size: 18px; line-height: 1; cursor: pointer; transition: background .3s, color .3s, opacity .3s, border-color .3s;
+}
+.rail-btn:hover:not(:disabled) { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.rail-btn:disabled { opacity: .3; cursor: default; }
+.rail-track {
+  list-style: none; margin: 0; padding: 4px 0 8px;
+  display: flex; gap: clamp(16px, 1.8vw, 24px); overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scrollbar-width: none; cursor: grab;
+  /* fade the edge that has more cards past it */
+  --fl: 0px; --fr: 64px;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent);
+          mask-image: linear-gradient(to right, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent);
+}
+.rail-track::-webkit-scrollbar { display: none; }
+.rail:not(.at-start) .rail-track { --fl: 48px; }
+.rail.at-end .rail-track { --fr: 0px; }
+.rail.dragging .rail-track { cursor: grabbing; scroll-snap-type: none; }
+.rail.dragging .card-link { pointer-events: none; }
+.rail-track > li { flex: 0 0 clamp(240px, 23vw, 300px); scroll-snap-align: start; }
+.rail-track > li[hidden] { display: none; }
+.rail-track .card-link { gap: 12px; }
+.rail-track .card-media { border-radius: 12px; }
+.rail-track .card-num { font-size: clamp(54px, 5vw, 72px); left: 14px; }
+.rail-track .card-badge { font-size: 11px; padding: 5px 10px; right: 10px; top: 10px; }
+.rail-track .card-title { font-size: clamp(16px, 1.25vw, 18px); }
+.rail-track .card-kind { font-size: 15px; }
+.rail-end a {
+  display: grid; align-content: end; gap: 6px; aspect-ratio: 16 / 10; padding: 20px; box-sizing: border-box;
+  border-radius: 12px; background: var(--ink); color: var(--paper); text-decoration: none; position: relative; overflow: hidden;
+}
+.re-label { font-size: clamp(20px, 1.8vw, 24px); font-weight: 600; letter-spacing: -.035em; }
+.re-sub { font-family: var(--f-serif); font-style: italic; font-size: 15px; color: rgba(255, 255, 255, .6); }
+.re-arrow { position: absolute; top: 18px; right: 20px; font-size: 22px; transition: transform .5s var(--ease-out); }
+.rail-end a:hover .re-arrow { transform: translateX(5px); }
+@media (max-width: 760px) {
+  .rail-nav { display: none; }
+  .rail-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); flex: 0 0 calc(100% + var(--gutter) * 2); box-sizing: border-box; }
+  .rail-chips::-webkit-scrollbar { display: none; }
+  .rail-chips .chip { flex: 0 0 auto; }
+  .rail-track { margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); box-sizing: border-box; scroll-padding-inline: var(--gutter); -webkit-mask-image: none; mask-image: none; }
+  .rail-track > li { flex-basis: 70vw; }
+}
+
 /* All work page (work.html) */
 .work-page { padding-top: clamp(116px, 17vh, 190px); }
 .work-page .work-filters { min-width: 0; }

@@ -1,9 +1,11 @@
 // Project cards with hover-to-preview. Clicking one opens the shared lightbox.
-//   index.html: #work-grid shows your top three (top: true in projects.js) + a "See all work" link.
+//   index.html: #work-grid shows your top three (top: true in projects.js); #rail-track is a sideways strip of
+//               everything else, with its own filter chips and a "See all work" tile at the end.
 //   work.html:  #work-all-grid shows every project, with filter chips.
 (() => {
   const grid = document.getElementById('work-grid');
   const allGrid = document.getElementById('work-all-grid');
+  const rail = document.getElementById('rail-track');
   if (!grid && !allGrid) return;
   const P = window.PROJECTS || [];
   let TOP = P.filter(p => p.top).slice(0, 3);
@@ -84,7 +86,7 @@
 
     btn.append(media, meta);
     li.append(btn);
-    into.append(li);
+    into.insertBefore(li, into.querySelector('.rail-end'));   // the rail keeps its "See all work" tile last
     btn.addEventListener('click', () => {
       if (li.dataset.held) { delete li.dataset.held; return; }   // that was a press-and-hold preview, not a tap
       if (window.Lightbox) window.Lightbox.open(i);
@@ -93,7 +95,9 @@
   }
   const topCards = grid ? TOP.map(p => makeCard(p, grid, true)) : [];
   const cards = allGrid ? P.map(p => makeCard(p, allGrid, false)) : [];   // the All work page (filters act on these)
-  const everyCard = topCards.concat(cards);
+  const railCards = rail ? P.filter(p => !TOP.includes(p)).map(p => makeCard(p, rail, false)) : [];
+  railCards.forEach(c => c.li.classList.remove('rv'));   // the strip reveals as one piece
+  const everyCard = topCards.concat(cards, railCards);
   document.getElementById('work-static')?.remove();   // the build-time list (tools/prerender.js); the cards stand in for it now
 
   /* ───────── Preview: hover on desktop, press and hold on touch ───────── */
@@ -169,16 +173,80 @@
   const rippleDelays = () => { let n = 0; cards.forEach(c => { if (!c.li.hidden) c.li.style.setProperty('--rd', `${(n++ % 3) * 0.08}s`); }); };
   rippleDelays();
 
-  /* ───────── See all work (link to work.html) ───────── */
-  const allCount = document.getElementById('work-all-count');
-  if (allCount) allCount.textContent = P.length;
-  const allLink = document.getElementById('work-all-btn');
-  if (allLink && P.length <= TOP.length) allLink.closest('.work-all-toggle').hidden = true;
+  /* ───────── More work strip (home page) ───────── */
+  if (rail) setupRail();
+  function setupRail() {
+    const box = document.getElementById('rail');
+    if (!railCards.length) { box.hidden = true; return; }
+    const prev = document.getElementById('rail-prev');
+    const next = document.getElementById('rail-next');
+    const railCount = document.getElementById('rail-count');
+    const chipBox = document.getElementById('rail-chips');
+    const setCount = () => { if (railCount) railCount.textContent = railCards.filter(c => !c.li.hidden).length; };
+    setCount();
+
+    // arrows: page by about one screen of cards, greyed out at either end
+    const step = () => Math.max(rail.clientWidth * 0.8, 240);
+    prev.addEventListener('click', () => rail.scrollBy({ left: -step(), behavior: reduce ? 'auto' : 'smooth' }));
+    next.addEventListener('click', () => rail.scrollBy({ left: step(), behavior: reduce ? 'auto' : 'smooth' }));
+    const sync = () => {
+      const max = rail.scrollWidth - rail.clientWidth - 2;
+      prev.disabled = rail.scrollLeft <= 2;
+      next.disabled = rail.scrollLeft >= max;
+      box.classList.toggle('at-start', rail.scrollLeft <= 2);
+      box.classList.toggle('at-end', rail.scrollLeft >= max);
+    };
+    rail.addEventListener('scroll', sync, { passive: true });
+    addEventListener('resize', sync);
+    sync();
+
+    // mouse: drag the strip sideways (touch and trackpads already scroll it natively)
+    let down = null, dragged = false;
+    rail.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      down = { x: e.clientX, left: rail.scrollLeft }; dragged = false;
+    });
+    addEventListener('pointermove', e => {
+      if (!down) return;
+      const dx = e.clientX - down.x;
+      if (!dragged && Math.abs(dx) > 6) { dragged = true; box.classList.add('dragging'); }
+      if (dragged) rail.scrollLeft = down.left - dx;
+    });
+    addEventListener('pointerup', () => { down = null; box.classList.remove('dragging'); });
+    // a drag isn't a click: swallow the click that ends it so no video opens
+    rail.addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
+    rail.addEventListener('dragstart', e => e.preventDefault());
+
+    // filter chips for just the strip
+    const kinds = [];
+    railCards.forEach(c => { if (!kinds.includes(c.p.kind)) kinds.push(c.p.kind); });
+    if (kinds.length < 2) { chipBox.hidden = true; return; }
+    let cur = 'all';
+    const chips = ['all', ...kinds].map(k => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.dataset.cursor = 'link';
+      b.setAttribute('aria-pressed', k === 'all' ? 'true' : 'false');
+      b.textContent = k === 'all' ? 'All' : plural(k);
+      b.addEventListener('click', () => {
+        if (k === cur) return;
+        cur = k;
+        chips.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+        railCards.forEach(c => { c.li.hidden = !(k === 'all' || c.p.kind === k); if (c.li.hidden) stop(c); });
+        rail.scrollLeft = 0;
+        setCount(); sync();
+        if (!reduce) railCards.filter(c => !c.li.hidden).forEach((c, n) => c.li.animate(
+          [{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 600, easing: 'cubic-bezier(.2,.8,.2,1)', delay: n * 50, fill: 'backwards' }));
+      });
+      chipBox.append(b);
+      return b;
+    });
+  }
 
   /* ───────── Filters ───────── */
   const filters = document.getElementById('work-filters');
   const count = document.getElementById('work-count');
-  if (count) count.textContent = allGrid ? P.length : TOP.length;
+  if (count) count.textContent = P.length;
   if (!filters || !allGrid) return;
   const kinds = [];
   P.forEach(p => { if (!kinds.includes(p.kind)) kinds.push(p.kind); });

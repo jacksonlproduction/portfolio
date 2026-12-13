@@ -211,17 +211,32 @@
       <div class="work-head">
         <div class="work-heading rv">
           <p class="eyebrow">Selected work</p>
-          <h2 class="work-title" id="work-title">Selected <em>work</em><sup id="work-count">10</sup></h2>
+          <h2 class="work-title" id="work-title">Selected <em>work</em><sup id="work-count">12</sup></h2>
         </div>
         <p class="work-intro rv" style="--rd:.1s">Hype edits, short docs, social and drone. <span class="on-hover">Hover a piece to preview it, click</span><span class="on-touch">Press and hold a piece to preview it, tap</span> to watch the whole thing.</p>
       </div>
 
       <ol class="work-grid work-top" id="work-grid" aria-label="Top picks"></ol>
 
-      <div class="work-all-toggle rv">
-        <a class="pill dark wa-btn" href="/work" id="work-all-btn" data-cursor="link">
-          <span class="wa-label">See all work</span><sup id="work-all-count">12</sup><span class="wa-arrow" aria-hidden="true">&rarr;</span>
-        </a>
+      <!-- Everything else, in one sideways strip: cards are built by work.js from projects.js (all but the top three). -->
+      <div class="rail rv" id="rail">
+        <div class="rail-head">
+          <h3 class="rail-title">More work <sup id="rail-count"></sup></h3>
+          <div class="rail-chips" id="rail-chips" role="group" aria-label="Filter more work"></div>
+          <div class="rail-nav">
+            <button type="button" class="rail-btn" id="rail-prev" aria-label="Scroll back" data-cursor="link" disabled>&larr;</button>
+            <button type="button" class="rail-btn" id="rail-next" aria-label="Scroll forward" data-cursor="link">&rarr;</button>
+          </div>
+        </div>
+        <ol class="rail-track" id="rail-track" aria-label="More work">
+          <li class="rail-end">
+            <a href="/work" id="work-all-btn" data-cursor="link">
+              <span class="re-label">See all work</span>
+              <span class="re-sub">Every project, with filters</span>
+              <span class="re-arrow" aria-hidden="true">&rarr;</span>
+            </a>
+          </li>
+        </ol>
       </div>
 
       <div class="work-more rv">
