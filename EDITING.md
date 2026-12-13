@@ -3,7 +3,7 @@
 Everything that's placeholder lives in a few small files. You never need to touch the animation code.
 
 ## Projects (hero reel + Selected Work)
-Selected Work shows the three projects marked `top: true` (the one marked `featured: true` goes full width). Every other project sits underneath in the "More work" strip: one sideways row with its own filter chips and arrows (drag it with the mouse, swipe it on a phone), ending in a "See all work" tile that opens the All work page. New projects in `projects.js` appear in the strip automatically, in the same order.
+Selected Work shows the three projects marked `top: true` (the one marked `featured: true` goes full width). Every project (the top three included, so each filter shows everything of that kind) sits underneath in the "More work" strip: one sideways row with its own filter chips and arrows (drag it with the mouse, swipe it on a phone), ending in a "See all work" tile that opens the All work page. New projects in `projects.js` appear in the strip automatically, in the same order.
 
 `assets/js/projects.js` — one line per project.
 

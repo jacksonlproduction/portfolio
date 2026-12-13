@@ -1,6 +1,6 @@
 // Project cards with hover-to-preview. Clicking one opens the shared lightbox.
 //   index.html: #work-grid shows your top three (top: true in projects.js); #rail-track is a sideways strip of
-//               everything else, with its own filter chips and a "See all work" tile at the end.
+//               every project, with its own filter chips and a "See all work" tile at the end.
 //   work.html:  #work-all-grid shows every project, with filter chips.
 (() => {
   const grid = document.getElementById('work-grid');
@@ -95,7 +95,7 @@
   }
   const topCards = grid ? TOP.map(p => makeCard(p, grid, true)) : [];
   const cards = allGrid ? P.map(p => makeCard(p, allGrid, false)) : [];   // the All work page (filters act on these)
-  const railCards = rail ? P.filter(p => !TOP.includes(p)).map(p => makeCard(p, rail, false)) : [];
+  const railCards = rail ? P.map(p => makeCard(p, rail, false)) : [];   // every project, top three included, so each filter is complete
   railCards.forEach(c => c.li.classList.remove('rv'));   // the strip reveals as one piece
   const everyCard = topCards.concat(cards, railCards);
   document.getElementById('work-static')?.remove();   // the build-time list (tools/prerender.js); the cards stand in for it now
