@@ -527,13 +527,13 @@ button { font: inherit; color: inherit; }
 }
 
 /* Polaroid fan: the prints overlap in a gentle arc and spread apart when you hover the stack.
-   --k is each print's place from the centre (-2…2) and --k2 its square, for the arc's dip. */
+   --k is each print's place from the centre (-3…3) and --k2 its square, for the arc's dip. */
 .about-fan {
-  --w: clamp(150px, 18vw, 240px); --gap: calc(var(--w) * .6); --rot: 6.5deg; --drop: 12px;
+  --w: clamp(130px, 14.5vw, 220px); --gap: calc(var(--w) * .58); --rot: 5deg; --drop: 7px;
   position: relative; justify-self: center; width: 100%; max-width: 1180px;
-  height: calc(var(--w) * 1.5 + 56px);
+  height: calc(var(--w) * 1.5 + 90px);
 }
-.about-fan:hover, .about-fan:focus-within { --gap: calc(var(--w) * .88); --rot: 2.5deg; --drop: 4px; }
+.about-fan:hover, .about-fan:focus-within { --gap: calc(var(--w) * .8); --rot: 2deg; --drop: 3px; }
 .about-fan .polaroid {
   position: absolute; left: 50%; top: 20px; width: var(--w); margin: 0; container-type: inline-size;
   translate: calc(-50% + var(--k) * var(--gap)) calc(var(--k2) * var(--drop));
