@@ -1,12 +1,14 @@
 // Project cards with hover-to-preview. Clicking one opens the shared lightbox.
-//   index.html: #work-grid shows your top three (top: true in projects.js) + a "See all work" link.
+//   index.html: #work-grid shows your top three (top: true in projects.js); #rail-track is a sideways strip of
+//               every project, with its own filter chips and a "See all work" tile at the end.
 //   work.html:  #work-all-grid shows every project, with filter chips.
 (() => {
   const grid = document.getElementById('work-grid');
   const allGrid = document.getElementById('work-all-grid');
+  const rail = document.getElementById('rail-track');
   if (!grid && !allGrid) return;
   const P = window.PROJECTS || [];
-  let TOP = P.filter(p => p.top).slice(0, 3);
+  let TOP = P.filter(p => p.top).slice(0, 4);
   if (!TOP.length) TOP = P.slice(0, 3);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -45,21 +47,26 @@
       media.append(badge);
     }
 
-    const thumb = p.poster || (p.youtube ? `https://i.ytimg.com/vi/${encodeURIComponent(p.youtube)}/hqdefault.jpg` : '');
-    if (thumb && p.vertical) {
+    const thumbs = window.thumbSources ? window.thumbSources(p) : [];
+    // if no thumbnail loads, hide it and let the tinted backdrop show instead of a broken image
+    const hide = im => () => { im.style.display = 'none'; const ph = im.closest('.card-phone'); if (ph) ph.style.display = 'none'; };
+    if (thumbs.length && p.vertical) {
       // Shorts: blurred thumbnail fills the card, the vertical frame stands in the middle like a phone
       media.classList.add('vertical');
       const bg = document.createElement('img');
-      bg.src = thumb; bg.alt = ''; bg.loading = 'lazy'; bg.className = 'card-bg';
+      bg.alt = ''; bg.loading = 'lazy'; bg.className = 'card-bg';
       const phone = document.createElement('span'); phone.className = 'card-phone';
       const fg = document.createElement('img');
-      fg.src = thumb; fg.alt = ''; fg.loading = 'lazy';
+      fg.alt = ''; fg.loading = 'lazy';
       phone.append(fg);
       media.prepend(bg, phone);
-    } else if (thumb) {
+      window.loadThumb(bg, thumbs, hide(bg));
+      window.loadThumb(fg, thumbs, hide(fg));
+    } else if (thumbs.length) {
       const img = document.createElement('img');
-      img.src = thumb; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+      img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
       media.prepend(img);
+      window.loadThumb(img, thumbs, hide(img));
     }
     let video = null;
     if (p.preview) {
@@ -77,23 +84,33 @@
     meta.querySelector('.card-year').textContent = p.year || '';
     meta.querySelector('.card-kind').textContent = window.projectMeta ? window.projectMeta(p, ['client', 'kind']) : p.kind;
 
-    // if a thumbnail can't load, hide it and let the tinted backdrop show instead of a broken image
-    media.querySelectorAll('img').forEach(im => im.addEventListener('error', () => { im.style.display = 'none'; const ph = im.closest('.card-phone'); if (ph) ph.style.display = 'none'; }));
     btn.append(media, meta);
     li.append(btn);
-    into.append(li);
-    btn.addEventListener('click', () => window.Lightbox && window.Lightbox.open(i));
+    into.insertBefore(li, into.querySelector('.rail-end'));   // the rail keeps its "See all work" tile last
+    btn.addEventListener('click', () => {
+      if (li.dataset.held) { delete li.dataset.held; return; }   // that was a press-and-hold preview, not a tap
+      if (window.Lightbox) window.Lightbox.open(i);
+    });
     return { p, i, li, media, video };
   }
   const topCards = grid ? TOP.map(p => makeCard(p, grid, true)) : [];
+  // one featured piece + three more: put the three side by side
+  if (grid && TOP.some(p => p.featured) && TOP.length === 4) grid.classList.add('three-up');
   const cards = allGrid ? P.map(p => makeCard(p, allGrid, false)) : [];   // the All work page (filters act on these)
-  const everyCard = topCards.concat(cards);
+  const railCards = rail ? P.map(p => makeCard(p, rail, false)) : [];   // every project, top three included, so each filter is complete
+  railCards.forEach(c => c.li.classList.remove('rv'));   // the strip reveals as one piece
+  const everyCard = topCards.concat(cards, railCards);
+  document.getElementById('work-static')?.remove();   // the build-time list (tools/prerender.js); the cards stand in for it now
 
-  /* ───────── Preview: hover on desktop, centre-of-screen on touch ───────── */
-  // On desktop, a short rest on a card plays its real video in place: a muted YouTube loop (ytloop.js).
-  const ytHover = canHover && !!window.YTLoop;
+  // Card numbers count what's on show (01, 02, 03…), so a filtered list never starts at 04
+  const renumber = list => { let n = 0; list.forEach(c => { if (!c.li.hidden) c.media.querySelector('.card-num').textContent = pad2(++n); }); };
+  renumber(topCards); renumber(cards); renumber(railCards);
+
+  /* ───────── Preview: hover on desktop, press and hold on touch ───────── */
+  // A short rest on a card (or holding a finger on it) plays its real video in place: a muted YouTube loop (ytloop.js).
+  const ytOK = !!window.YTLoop;
   function startYT(c) {
-    if (!ytHover || c.yt || !c.p.youtube || c.p.preview) return;
+    if (!ytOK || c.yt || !c.p.youtube || c.p.preview) return;
     c.yt = window.YTLoop.create(c.p.youtube);
     const phone = c.media.querySelector('.card-phone');
     if (phone && phone.style.display !== 'none') phone.append(c.yt.el);
@@ -107,11 +124,11 @@
     y.el.classList.remove('live');
     setTimeout(() => y.destroy(), 400);
   }
-  function play(c) {
+  function play(c, delay = 350) {
     if (c.li.classList.contains('playing')) return;
     c.li.classList.add('playing');
     clearTimeout(c.ytTimer);
-    c.ytTimer = setTimeout(() => startYT(c), 350);
+    c.ytTimer = setTimeout(() => startYT(c), delay);
     if (c.video) {
       if (!c.video.src) c.video.src = c.p.preview;
       c.video.play().catch(() => {});
@@ -127,14 +144,33 @@
       c.media.addEventListener('pointerenter', () => play(c));
       c.media.addEventListener('pointerleave', () => stop(c));
     });
-  } else if (!reduce) {
-    const io = new IntersectionObserver(entries => {
-      entries.forEach(e => {
-        const c = everyCard.find(x => x.media === e.target);
-        if (c) (e.isIntersecting ? play : stop)(c);
+  } else {
+    // Touch: press and hold a card to preview it, let go to stop. A quick tap still opens the full video,
+    // and a finger that starts moving is a scroll, so it cancels the hold.
+    const HOLD_MS = 280;
+    everyCard.forEach(c => {
+      let timer = 0, sx = 0, sy = 0;
+      const cancel = () => { clearTimeout(timer); timer = 0; };
+      const release = () => { cancel(); if (c.li.classList.contains('held')) { c.li.classList.remove('held'); stop(c); } };
+      c.media.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'mouse') return;
+        delete c.li.dataset.held;
+        sx = e.clientX; sy = e.clientY;
+        cancel();
+        timer = setTimeout(() => {
+          timer = 0;
+          c.li.dataset.held = '1';
+          c.li.classList.add('held');
+          play(c, 0);
+        }, HOLD_MS);
       });
-    }, { rootMargin: '-42% 0px -42% 0px' });
-    everyCard.forEach(c => io.observe(c.media));
+      c.media.addEventListener('pointermove', e => {
+        if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel();
+      });
+      c.media.addEventListener('pointerup', release);
+      c.media.addEventListener('pointercancel', () => { release(); delete c.li.dataset.held; });
+      c.media.addEventListener('contextmenu', e => e.preventDefault());   // no long-press menu
+    });
   }
 
   addEventListener('lightbox:change', e => { if (e.detail.open) everyCard.forEach(stop); });
@@ -143,16 +179,80 @@
   const rippleDelays = () => { let n = 0; cards.forEach(c => { if (!c.li.hidden) c.li.style.setProperty('--rd', `${(n++ % 3) * 0.08}s`); }); };
   rippleDelays();
 
-  /* ───────── See all work (link to work.html) ───────── */
-  const allCount = document.getElementById('work-all-count');
-  if (allCount) allCount.textContent = P.length;
-  const allLink = document.getElementById('work-all-btn');
-  if (allLink && P.length <= TOP.length) allLink.closest('.work-all-toggle').hidden = true;
+  /* ───────── More work strip (home page) ───────── */
+  if (rail) setupRail();
+  function setupRail() {
+    const box = document.getElementById('rail');
+    if (!railCards.length) { box.hidden = true; return; }
+    const prev = document.getElementById('rail-prev');
+    const next = document.getElementById('rail-next');
+    const railCount = document.getElementById('rail-count');
+    const chipBox = document.getElementById('rail-chips');
+    const setCount = () => { if (railCount) railCount.textContent = railCards.filter(c => !c.li.hidden).length; };
+    setCount();
+
+    // arrows: page by about one screen of cards, greyed out at either end
+    const step = () => Math.max(rail.clientWidth * 0.8, 240);
+    prev.addEventListener('click', () => rail.scrollBy({ left: -step(), behavior: reduce ? 'auto' : 'smooth' }));
+    next.addEventListener('click', () => rail.scrollBy({ left: step(), behavior: reduce ? 'auto' : 'smooth' }));
+    const sync = () => {
+      const max = rail.scrollWidth - rail.clientWidth - 2;
+      prev.disabled = rail.scrollLeft <= 2;
+      next.disabled = rail.scrollLeft >= max;
+      box.classList.toggle('at-start', rail.scrollLeft <= 2);
+      box.classList.toggle('at-end', rail.scrollLeft >= max);
+    };
+    rail.addEventListener('scroll', sync, { passive: true });
+    addEventListener('resize', sync);
+    sync();
+
+    // mouse: drag the strip sideways (touch and trackpads already scroll it natively)
+    let down = null, dragged = false;
+    rail.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      down = { x: e.clientX, left: rail.scrollLeft }; dragged = false;
+    });
+    addEventListener('pointermove', e => {
+      if (!down) return;
+      const dx = e.clientX - down.x;
+      if (!dragged && Math.abs(dx) > 6) { dragged = true; box.classList.add('dragging'); }
+      if (dragged) rail.scrollLeft = down.left - dx;
+    });
+    addEventListener('pointerup', () => { down = null; box.classList.remove('dragging'); });
+    // a drag isn't a click: swallow the click that ends it so no video opens
+    rail.addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
+    rail.addEventListener('dragstart', e => e.preventDefault());
+
+    // filter chips for just the strip
+    const kinds = [];
+    railCards.forEach(c => { if (!kinds.includes(c.p.kind)) kinds.push(c.p.kind); });
+    if (kinds.length < 2) { chipBox.hidden = true; return; }
+    let cur = 'all';
+    const chips = ['all', ...kinds].map(k => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.dataset.cursor = 'link';
+      b.setAttribute('aria-pressed', k === 'all' ? 'true' : 'false');
+      b.textContent = k === 'all' ? 'All' : plural(k);
+      b.addEventListener('click', () => {
+        if (k === cur) return;
+        cur = k;
+        chips.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+        railCards.forEach(c => { c.li.hidden = !(k === 'all' || c.p.kind === k); if (c.li.hidden) stop(c); });
+        rail.scrollLeft = 0;
+        renumber(railCards); setCount(); sync();
+        if (!reduce) railCards.filter(c => !c.li.hidden).forEach((c, n) => c.li.animate(
+          [{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 600, easing: 'cubic-bezier(.2,.8,.2,1)', delay: n * 50, fill: 'backwards' }));
+      });
+      chipBox.append(b);
+      return b;
+    });
+  }
 
   /* ───────── Filters ───────── */
   const filters = document.getElementById('work-filters');
   const count = document.getElementById('work-count');
-  if (count) count.textContent = allGrid ? P.length : TOP.length;
+  if (count) count.textContent = P.length;
   if (!filters || !allGrid) return;
   const kinds = [];
   P.forEach(p => { if (!kinds.includes(p.kind)) kinds.push(p.kind); });
@@ -189,6 +289,7 @@
       c.li.classList.add('in'); // never leave a re-shown card waiting for a scroll reveal
     });
     rippleDelays();
+    renumber(cards);
     if (count) count.textContent = cards.filter(c => !c.li.hidden).length;
     if (reduce) return;
     cards.forEach(c => {

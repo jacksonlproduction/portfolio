@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+
+# OpenAI's search crawler (ChatGPT search results). Named so it stays allowed even if the
+# rules above change; this doesn't change anything about model training (GPTBot).
+User-agent: OAI-SearchBot
+Allow: /
+
+Sitemap: https://jacksonluria.com/sitemap.xml
