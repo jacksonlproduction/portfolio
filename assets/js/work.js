@@ -8,7 +8,7 @@
   const rail = document.getElementById('rail-track');
   if (!grid && !allGrid) return;
   const P = window.PROJECTS || [];
-  let TOP = P.filter(p => p.top).slice(0, 3);
+  let TOP = P.filter(p => p.top).slice(0, 4);
   if (!TOP.length) TOP = P.slice(0, 3);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -94,11 +94,17 @@
     return { p, i, li, media, video };
   }
   const topCards = grid ? TOP.map(p => makeCard(p, grid, true)) : [];
+  // one featured piece + three more: put the three side by side
+  if (grid && TOP.some(p => p.featured) && TOP.length === 4) grid.classList.add('three-up');
   const cards = allGrid ? P.map(p => makeCard(p, allGrid, false)) : [];   // the All work page (filters act on these)
   const railCards = rail ? P.map(p => makeCard(p, rail, false)) : [];   // every project, top three included, so each filter is complete
   railCards.forEach(c => c.li.classList.remove('rv'));   // the strip reveals as one piece
   const everyCard = topCards.concat(cards, railCards);
   document.getElementById('work-static')?.remove();   // the build-time list (tools/prerender.js); the cards stand in for it now
+
+  // Card numbers count what's on show (01, 02, 03…), so a filtered list never starts at 04
+  const renumber = list => { let n = 0; list.forEach(c => { if (!c.li.hidden) c.media.querySelector('.card-num').textContent = pad2(++n); }); };
+  renumber(topCards); renumber(cards); renumber(railCards);
 
   /* ───────── Preview: hover on desktop, press and hold on touch ───────── */
   // A short rest on a card (or holding a finger on it) plays its real video in place: a muted YouTube loop (ytloop.js).
@@ -233,7 +239,7 @@
         chips.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
         railCards.forEach(c => { c.li.hidden = !(k === 'all' || c.p.kind === k); if (c.li.hidden) stop(c); });
         rail.scrollLeft = 0;
-        setCount(); sync();
+        renumber(railCards); setCount(); sync();
         if (!reduce) railCards.filter(c => !c.li.hidden).forEach((c, n) => c.li.animate(
           [{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none' }],
           { duration: 600, easing: 'cubic-bezier(.2,.8,.2,1)', delay: n * 50, fill: 'backwards' }));
@@ -283,6 +289,7 @@
       c.li.classList.add('in'); // never leave a re-shown card waiting for a scroll reveal
     });
     rippleDelays();
+    renumber(cards);
     if (count) count.textContent = cards.filter(c => !c.li.hidden).length;
     if (reduce) return;
     cards.forEach(c => {
